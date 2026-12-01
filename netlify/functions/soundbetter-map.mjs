@@ -40,6 +40,14 @@ function mapImageUrl(html) {
   return src.replace(/\/\d+x\d+(@2x)?\?/, '/540x640@2x?')
 }
 
+// Each client's pin as [lng, lat], read off the Mapbox URL (SoundBetter rounds
+// them to whole degrees), for drawing the map in the site's own colours.
+function pins(html) {
+  const tag = html.match(/<img[^>]*class="[^"]*map_image[^"]*"[^>]*>/)?.[0] ?? ''
+  const src = tag.match(/src="([^"]+)"/)?.[1] ?? ''
+  return [...src.matchAll(/pin-[a-z]-[a-z-]*\+[0-9A-Fa-f]{3,6}\((-?[\d.]+),(-?[\d.]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])])
+}
+
 // The heading over the map, the only one that says "has helped".
 function summary(html) {
   const text = [...html.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)]
@@ -50,10 +58,16 @@ function summary(html) {
 }
 
 export default async (request) => {
-  const wantsSummary = new URL(request.url).searchParams.get('part') === 'summary'
+  const part = new URL(request.url).searchParams.get('part')
+  const wantsSummary = part === 'summary'
 
   try {
     const html = await readMapPage()
+    if (part === 'pins') {
+      return new Response(JSON.stringify({ pins: pins(html), summary: summary(html) }), {
+        headers: { 'Content-Type': 'application/json', ...CACHE_HEADERS },
+      })
+    }
     if (wantsSummary) {
       return new Response(JSON.stringify({ summary: summary(html) }), {
         headers: { 'Content-Type': 'application/json', ...CACHE_HEADERS },
@@ -67,8 +81,8 @@ export default async (request) => {
     })
   } catch (error) {
     console.warn('SoundBetter map unavailable.', error)
-    if (wantsSummary) {
-      return new Response(JSON.stringify({ summary: null }), {
+    if (wantsSummary || part === 'pins') {
+      return new Response(JSON.stringify({ summary: null, pins: null }), {
         status: 502,
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
       })

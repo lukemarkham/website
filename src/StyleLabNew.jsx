@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { reviews } from './data/reviews'
 import { SiteNav } from './App'
+import { WORLD_DOTS } from './data/worldDots'
 import nightA from './assets/hero-photos-optimized/IMG_20230805_203439.webp'
 import nightB from './assets/hero-photos-optimized/IMG_20230805_203444.webp'
 import './styleLabNew.css'
@@ -158,6 +159,7 @@ function QuietReviews() {
   const go = (step) => setIndex((i) => (i + step + list.length) % list.length)
   return (
     <div className="sn-quiet-gallery" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <button type="button" className="sn-quiet-arrow" onClick={() => go(-1)} aria-label="Previous review">←</button>
       <div className="sn-quiet-slides">
         {list.map((review, i) => (
           <figure key={review.id} className={i === index ? 'on' : ''} aria-hidden={i !== index}>
@@ -166,16 +168,63 @@ function QuietReviews() {
           </figure>
         ))}
       </div>
-      <div className="sn-quiet-controls">
-        <button type="button" onClick={() => go(-1)} aria-label="Previous review">←</button>
-        <span className="sn-quiet-dots">
-          {list.map((review, i) => (
-            <button key={review.id} type="button" className={i === index ? 'on' : ''} onClick={() => setIndex(i)} aria-label={`Review ${i + 1}`} />
-          ))}
-        </span>
-        <button type="button" onClick={() => go(1)} aria-label="Next review">→</button>
-      </div>
+      <button type="button" className="sn-quiet-arrow" onClick={() => go(1)} aria-label="Next review">→</button>
     </div>
+  )
+}
+
+// The SoundBetter client map, drawn in the page's own colours: a dotted
+// world with a red dot per client city, bigger where there are more clients.
+// Pins and the "has helped" line come from netlify/functions/soundbetter-map
+// (?part=pins); the dev server has no functions, so it uses this copy from
+// 2026-12-01.
+const SAVED_PINS = [[-74,40],[-74,40],[-74,40],[-74,40],[-74,40],[-74,40],[-74,40],[-73,40],[-73,40],[-73,40],[-73,40],[-73,40],[-73,40],[-118,34],[-118,34],[-118,34],[-118,34],[-118,34],[13,52],[13,52],[9,48],[72,19],[17,59],[144,-37],[139,35],[103,1],[0,51],[-97,35],[-95,37],[-81,36],[-46,-23],[-122,45],[-122,37],[-116,33]]
+const SAVED_SUMMARY = 'Luke has helped 65 musicians finish 203 projects in 34 cities on SoundBetter'
+const MAP_URL = 'https://soundbetter.com/profiles/45761-luke-markham/map'
+
+function useClientPins() {
+  const [data, setData] = useState({ pins: SAVED_PINS, summary: SAVED_SUMMARY })
+  useEffect(() => {
+    let cancelled = false
+    fetch('/.netlify/functions/soundbetter-map?part=pins')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json) => {
+        if (!cancelled && Array.isArray(json?.pins) && json.pins.length) setData({ pins: json.pins, summary: json.summary ?? SAVED_SUMMARY })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  return data
+}
+
+function ClientDotMap() {
+  const { pins, summary } = useClientPins()
+  const { step, top, left, rows } = WORLD_DOTS
+  const width = rows[0].length
+  const height = rows.length
+  const toXY = (lng, lat) => [((lng < left ? lng + 360 : lng) - left) / step, (top - lat) / step]
+  const cities = new Map()
+  for (const [lng, lat] of pins) {
+    const key = `${lng},${lat}`
+    cities.set(key, { lng, lat, count: (cities.get(key)?.count ?? 0) + 1 })
+  }
+  return (
+    <a className="sn-quiet-map" href={MAP_URL} target="_blank" rel="noreferrer" aria-label={summary}>
+      <svg viewBox={`-1 -1 ${width + 1} ${height + 1}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        {rows.map((row, y) => [...row].map((cell, x) => (cell === '1' ? <circle key={`${x}-${y}`} cx={x} cy={y} r=".32" className="land" /> : null)))}
+        {[...cities.values()].map(({ lng, lat, count }) => {
+          const [x, y] = toXY(lng, lat)
+          const r = 0.55 + Math.sqrt(count) * 0.42
+          return (
+            <g key={`${lng},${lat}`}>
+              <circle cx={x} cy={y} r={r * 2.4} className="glow" />
+              <circle cx={x} cy={y} r={r} className="pin" />
+            </g>
+          )
+        })}
+      </svg>
+      <p className="sn-quiet-small sn-quiet-summary">{summary.replace(/ on SoundBetter$/, '')}</p>
+    </a>
   )
 }
 
@@ -189,7 +238,7 @@ export function Quiet() {
       <div className="sn-quiet-masthead"><SiteNav /></div>
 
       <header className="sn-quiet-title">
-        <p className="sn-quiet-small sn-quiet-meta">{META}</p>
+        <ClientDotMap />
       </header>
 
       <section className="sn-quiet-services">
