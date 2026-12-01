@@ -3,6 +3,7 @@
 // EVS yellow-on-black site (Index) and TURA (Quiet). Same home page copy as
 // the live site: hero line, services, reviews.
 
+import { useEffect, useState } from 'react'
 import { reviews } from './data/reviews'
 import nightA from './assets/hero-photos-optimized/IMG_20230805_203439.webp'
 import nightB from './assets/hero-photos-optimized/IMG_20230805_203444.webp'
@@ -133,10 +134,54 @@ export function Index() {
   )
 }
 
+function shuffled(list) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+// Every 5-star review in a random order, crossfading every 8 seconds like the
+// live gallery; pauses while the pointer is over it.
+function QuietReviews() {
+  const [list] = useState(() => shuffled(reviews.filter((r) => r.stars === 5)))
+  const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
+  useEffect(() => {
+    if (paused || list.length < 2) return undefined
+    const id = window.setInterval(() => setIndex((i) => (i + 1) % list.length), 8000)
+    return () => window.clearInterval(id)
+  }, [paused, list.length, index])
+  const go = (step) => setIndex((i) => (i + step + list.length) % list.length)
+  return (
+    <div className="sn-quiet-gallery" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <div className="sn-quiet-slides">
+        {list.map((review, i) => (
+          <figure key={review.id} className={i === index ? 'on' : ''} aria-hidden={i !== index}>
+            <blockquote className={review.quote.length > 220 ? 'long' : ''}>{review.quote}</blockquote>
+            <figcaption><Stars /> {review.source}</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className="sn-quiet-controls">
+        <button type="button" onClick={() => go(-1)} aria-label="Previous review">←</button>
+        <span className="sn-quiet-dots">
+          {list.map((review, i) => (
+            <button key={review.id} type="button" className={i === index ? 'on' : ''} onClick={() => setIndex(i)} aria-label={`Review ${i + 1}`} />
+          ))}
+        </span>
+        <button type="button" onClick={() => go(1)} aria-label="Next review">→</button>
+      </div>
+    </div>
+  )
+}
+
 export function Quiet() {
   return (
     <div className="sn-quiet">
-      <section className="sn-quiet-screen sn-quiet-hero">
+      <header className="sn-quiet-hero">
         <img className="sn-quiet-photo" src={nightB} alt="" />
         <nav className="sn-quiet-nav">
           <span className="sn-quiet-links">{NAV.map((item) => <a key={item}>{item}</a>)}<a>Log In</a></span>
@@ -145,9 +190,9 @@ export function Quiet() {
           <h1>LUKE MARKHAM</h1>
           <p className="sn-quiet-small sn-quiet-meta">{META}</p>
         </div>
-      </section>
+      </header>
 
-      <section className="sn-quiet-screen">
+      <section className="sn-quiet-section">
         <h2>{HEADLINE}</h2>
         <div className="sn-quiet-services">
           {SERVICES.map((service) => (
@@ -159,10 +204,9 @@ export function Quiet() {
         </div>
       </section>
 
-      <section className="sn-quiet-screen">
+      <section className="sn-quiet-section">
         <p className="sn-quiet-small">Five stars on SoundBetter</p>
-        <blockquote>{SHORT[1]?.quote ?? SHORT[0]?.quote}</blockquote>
-        <p className="sn-quiet-who"><Stars /> {(SHORT[1] ?? SHORT[0])?.source}</p>
+        <QuietReviews />
         <a className="sn-quiet-button">Work with Luke</a>
       </section>
     </div>
