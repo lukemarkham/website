@@ -1,0 +1,280 @@
+/* Home page ("Quiet", from the TURA reference in the Taste folder): soft
+   charcoal, the red night photo the only colour besides the red of the map
+   and the stars. On a desktop it fits one screen with no scrolling; the
+   masthead takes people everywhere else. Phones scroll. */
+@import url('https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap');
+
+.home-page {
+  --home-bg: #1c1d20;
+  --home-text: #e6e6e6;
+  --home-dim: #8b8c90;
+  --home-line: #333439;
+  --home-red: #e0412e;
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  height: 100vh;
+  min-height: 600px;
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  justify-items: center;
+  padding: 0 32px 3.4vh;
+  background: radial-gradient(ellipse 120% 70% at 50% 0%, #2b2c31, var(--home-bg) 70%) var(--home-bg);
+  color: var(--home-text);
+  font-family: 'Jost', var(--font-body);
+  text-align: center;
+}
+
+.home-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 70%;
+  opacity: 0.3;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.15) 70%, transparent 95%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.3) 40%, rgba(0, 0, 0, 0.15) 70%, transparent 95%);
+}
+
+.home-masthead {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+}
+
+.home-masthead .site-nav {
+  margin-bottom: 0;
+}
+
+.home-small {
+  margin: 0;
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--home-dim);
+}
+
+/* Client map */
+.home-map {
+  position: relative;
+  align-self: center;
+  display: block;
+  padding: 1vh 0 2vh;
+}
+
+.home-map svg {
+  display: block;
+  width: auto;
+  height: clamp(120px, calc(41.6vh - 125px), 320px);
+  max-width: 100%;
+  margin: 0 auto 1.6vh;
+  overflow: visible;
+}
+
+.home-land {
+  fill: #5a5b61;
+  opacity: 0.55;
+  transition: opacity 0.4s;
+}
+
+.home-map:hover .home-land {
+  opacity: 0.8;
+}
+
+.home-map:hover .home-small {
+  color: var(--home-text);
+}
+
+.home-pin {
+  fill: var(--home-red);
+}
+
+.home-pin-glow {
+  fill: var(--home-red);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: home-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes home-pulse {
+  0%, 100% { opacity: 0.08; transform: scale(0.7); }
+  50% { opacity: 0.22; transform: scale(1); }
+}
+
+/* Services */
+.home-services {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 100%;
+  max-width: 1080px;
+  border-top: 1px solid var(--home-line);
+  border-bottom: 1px solid var(--home-line);
+}
+
+.home-services > div {
+  padding: 2vh 18px;
+}
+
+.home-services > div + div {
+  border-left: 1px solid var(--home-line);
+}
+
+.home-services h2 {
+  margin: 0;
+  font: 600 12px/1.2 'Jost', var(--font-body);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--home-text);
+}
+
+.home-services p {
+  margin: 8px 0 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--home-dim);
+}
+
+/* Reviews */
+.home-reviews {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 900px;
+  padding-top: 2.6vh;
+}
+
+.home-gallery {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.home-arrow {
+  padding: 8px;
+  border: 0;
+  background: none;
+  color: var(--home-dim);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.home-arrow:hover {
+  color: var(--home-text);
+}
+
+/* Every review sits in the same cell, so the gallery is as tall as the
+   longest and nothing below it moves as they change. */
+.home-slides {
+  display: grid;
+}
+
+.home-slides figure {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.9s ease, transform 0.9s ease;
+  pointer-events: none;
+}
+
+.home-slides figure.is-on {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.home-slides blockquote {
+  margin: 0;
+  font: 400 clamp(18px, 2.4vh, 22px)/1.45 'Jost', var(--font-body);
+}
+
+.home-slides blockquote.is-long {
+  font-size: clamp(14px, 1.8vh, 16px);
+  line-height: 1.55;
+}
+
+.home-slides figcaption {
+  margin-top: 12px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--home-dim);
+}
+
+.home-stars {
+  letter-spacing: 2px;
+  color: var(--home-red);
+}
+
+.home-button {
+  margin-top: 2.2vh;
+  padding: 12px 28px;
+  background: #26272b;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  font-size: 10px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  transition: background 0.3s;
+}
+
+.home-button:hover {
+  background: #303136;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-pin-glow { animation: none; opacity: 0.15; }
+  .home-slides figure { transition: none; }
+}
+
+/* Phones: one column that scrolls. */
+@media (max-width: 760px) {
+  .home-page {
+    height: auto;
+    min-height: 100vh;
+    grid-template-rows: auto;
+    row-gap: 40px;
+    padding: 0 16px 48px;
+  }
+
+  .home-map {
+    padding-top: 2vh;
+  }
+
+  .home-map svg {
+    width: 100%;
+    height: auto;
+  }
+
+  .home-services {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .home-services > div:nth-child(3) {
+    border-left: 0;
+  }
+
+  .home-services > div:nth-child(n + 3) {
+    border-top: 1px solid var(--home-line);
+  }
+
+  .home-gallery {
+    grid-template-columns: 28px 1fr 28px;
+    gap: 6px;
+  }
+
+  .home-slides blockquote.is-long {
+    font-size: 14px;
+  }
+}

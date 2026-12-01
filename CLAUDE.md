@@ -22,6 +22,18 @@ site's hero photos work the same way: originals in the gitignored
 `src/assets/hero-photos/`, committed WebPs in
 `src/assets/hero-photos-optimized/` (`npm run hero:optimize`).
 
+## Home page
+
+The home page fits one desktop screen with no scrolling (phones scroll):
+masthead, the SoundBetter client map, four services, the review gallery and
+"Work with Luke" (to `/contact`). Styles are in `src/home.css` (charcoal,
+Jost, red accents; the "Quiet" direction, mocked up at `/style-lab?v=quiet`
+on `style-mockups`). Anything added to it has to fit at 1280×720. The client
+map is drawn by the page, not SoundBetter's image: a dotted world
+(`src/data/worldDots.js`) with a red dot per client city, from
+`soundbetter-map.mjs?part=pins` (pins and the "has helped" line, cached a
+day), falling back to a saved copy in `App.jsx`.
+
 ## Reviews
 
 The home page review gallery reads Luke's SoundBetter profile once a day
