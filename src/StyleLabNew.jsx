@@ -20,7 +20,7 @@ const SERVICES = [
   { title: 'Session Drumming', text: 'Remote and in-person tracking, parts shaped around the song.' },
   { title: 'Production & Editing', text: 'Arrangement, editing and programming for artists and producers.' },
   { title: 'Private Lessons', text: 'Stronger time, better feel, a more musical approach to the kit.' },
-  { title: 'Live Performance', text: 'Prepared, adaptable drumming for dates, sets and rehearsals.' },
+  { title: 'Live Performance', text: 'Prepared, adaptable drumming for live club dates, tours, and events.' },
 ]
 const SHORT = reviews.filter((r) => r.stars === 5 && r.quote.length < 190).slice(0, 3)
 const pad = (n) => String(n).padStart(2, '0')
