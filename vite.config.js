@@ -7,6 +7,7 @@ import { handleStudentNotesRequest } from './netlify/lib/studentNotes.mjs'
 import { handleDocPageRequest } from './netlify/lib/docPages.mjs'
 import { handlePracticeLogRequest } from './netlify/lib/practiceLog.mjs'
 import { handleAnswerStatsRequest } from './netlify/lib/answerStats.mjs'
+import { handlePracticeJournalRequest } from './netlify/lib/practiceJournal.mjs'
 import { handleUserSettingsRequest } from './netlify/lib/userSettings.mjs'
 import { fetchPlaylistVideos } from './netlify/lib/youtubePlaylist.mjs'
 import { recordAnswer } from './src/lib/answerWeights.js'
@@ -17,6 +18,7 @@ const STUDENT_NOTES_PATH = '/.netlify/functions/student-notes'
 const DOC_PAGE_PATH = '/.netlify/functions/doc-page'
 const PRACTICE_LOG_PATH = '/.netlify/functions/practice-log'
 const ANSWER_STATS_PATH = '/.netlify/functions/answer-stats'
+const PRACTICE_JOURNAL_PATH = '/.netlify/functions/practice-journal'
 const USER_SETTINGS_PATH = '/.netlify/functions/user-settings'
 const YOUTUBE_PLAYLIST_PATH = '/.netlify/functions/youtube-playlist'
 
@@ -209,6 +211,47 @@ function answerStatsDevEndpoint() {
   }
 }
 
+// Journal entries written in dev go to a gitignored file,
+// feedback/practice-journal.dev.json, through the same request handling.
+function practiceJournalDevEndpoint() {
+  const file = 'feedback/practice-journal.dev.json'
+  const read = async () => {
+    try {
+      return JSON.parse(await readFile(file, 'utf8'))
+    } catch {
+      return {}
+    }
+  }
+  const store = {
+    async list(slug, limit) {
+      const entries = Object.values((await read())[slug] ?? {})
+      return entries.sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, limit)
+    },
+    async add(slug, entry) {
+      const data = await read()
+      ;(data[slug] ??= {})[entry.id] = entry
+      await writeFile(file, `${JSON.stringify(data, null, 2)}\n`)
+    },
+  }
+
+  return {
+    name: 'practice-journal-dev-endpoint',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(PRACTICE_JOURNAL_PATH, async (req, res) => {
+        let bodyText = ''
+        for await (const chunk of req) bodyText += chunk
+        const query = new URL(req.url, 'http://localhost').searchParams
+        const { statusCode, payload } = await handlePracticeJournalRequest({ method: req.method, query, bodyText }, store)
+
+        res.statusCode = statusCode
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(payload))
+      })
+    },
+  }
+}
+
 function userSettingsDevEndpoint() {
   const file = 'feedback/user-settings.dev.json'
   const read = async () => {
@@ -255,6 +298,6 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    plugins: [react(), twitchStatusDevEndpoint(env), youtubePlaylistDevEndpoint(), practiceFeedbackDevEndpoint(), studentNotesDevEndpoint(), practiceLogDevEndpoint(), answerStatsDevEndpoint(), userSettingsDevEndpoint()],
+    plugins: [react(), twitchStatusDevEndpoint(env), youtubePlaylistDevEndpoint(), practiceFeedbackDevEndpoint(), studentNotesDevEndpoint(), practiceLogDevEndpoint(), answerStatsDevEndpoint(), practiceJournalDevEndpoint(), userSettingsDevEndpoint()],
   }
 })

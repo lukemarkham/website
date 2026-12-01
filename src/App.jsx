@@ -35,6 +35,7 @@ import {
 } from './lib/practiceLog'
 import { fetchAnswerStatsByPin, fetchStudentAnswerStats, useAnswerStats, useAnswerTimer } from './lib/answerStats'
 import { RememberedSettings, useSetting } from './lib/userSettings'
+import { JOURNAL_RATINGS, fetchJournal, fetchJournalPeople, saveJournalEntry } from './lib/practiceJournal'
 import { useScreenWakeLock } from './lib/wakeLock'
 import { RUDIMENTS, RUDIMENT_FAMILIES, RUDIMENT_NUMBERS, parseGroup, pickRudiment } from './lib/rudiments'
 import { renderRudiment } from './lib/rudimentNotation'
@@ -355,6 +356,7 @@ const practiceToolMenu = [
 const PRACTICE_PATHS = new Set([
   ...practiceToolMenu.flatMap((item) => (item.tools ? item.tools.map((tool) => tool.to) : [item.to])),
   '/practice-stats',
+  '/journal',
 ])
 
 // The practice PIN, at the top right of every page: "Logged in as: <first name>"
@@ -1480,6 +1482,50 @@ function formatSessionTime(totalSeconds) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
 
+const EMPTY_JOURNAL_DRAFT = { satisfaction: null, focus: null, frustration: null, notes: '' }
+
+// The journal part of the session's end, for someone logged in: 1-5 for
+// satisfaction, focus and frustration (pressing the chosen number again
+// clears it) and notes, all optional (src/lib/practiceJournal.js).
+function SessionNotes({ draft, onChange }) {
+  return (
+    <div className="session-notes">
+      <span className="control-label">Session Notes</span>
+      {JOURNAL_RATINGS.map(({ name, label }) => (
+        <div className="session-notes-rating" key={name}>
+          <span className="session-notes-rating-label" id={`session-notes-${name}`}>{label}</span>
+          <div className="session-notes-scale" role="radiogroup" aria-labelledby={`session-notes-${name}`}>
+            {[1, 2, 3, 4, 5].map((value) => (
+              <button
+                key={value}
+                className="secondary-button"
+                type="button"
+                role="radio"
+                aria-checked={draft[name] === value}
+                onClick={() => onChange((current) => ({ ...current, [name]: current[name] === value ? null : value }))}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <textarea
+        className="control-input sticking-feedback-note session-notes-text"
+        rows="3"
+        maxLength="4000"
+        placeholder="How did it go?"
+        aria-label="Session notes"
+        value={draft.notes}
+        onChange={(event) => {
+          const notes = event.target.value
+          onChange((current) => ({ ...current, notes }))
+        }}
+      />
+    </div>
+  )
+}
+
 // Every practice tool carries a session timer. This is the standalone one, for
 // tools with no transport of their own; the metronome and the sticking
 // generator run theirs off their Start button instead. It keeps time against
@@ -1489,9 +1535,20 @@ function formatSessionTime(totalSeconds) {
 // `onKeepGoing`) with no limit until the player stops it. With
 // `categories`, it also asks what the session counts as, and for a category
 // with `parts`, which kind of it.
-function SessionCompleteDialog({ open, onAddMinutes, onKeepGoing, onClose, categories, category, onCategoryChange }) {
+function SessionCompleteDialog({ open, tool, onAddMinutes, onKeepGoing, onClose, categories, category, onCategoryChange }) {
   const dialogRef = useRef(null)
   const [customMinutes, setCustomMinutes] = useState('')
+  const person = usePracticePin()
+  const [journal, setJournal] = useState(EMPTY_JOURNAL_DRAFT)
+  const hasJournal = Boolean(journal.notes.trim()) || JOURNAL_RATINGS.some(({ name }) => journal[name] !== null)
+
+  // However the dialog is left, anything written goes in the journal.
+  function saveJournal() {
+    if (!person || !hasJournal) return
+    const ratings = Object.fromEntries(JOURNAL_RATINGS.map(({ name }) => [name, journal[name]]))
+    saveJournalEntry({ tool: categories ? category : tool, ratings, notes: journal.notes })
+    setJournal(EMPTY_JOURNAL_DRAFT)
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -1503,6 +1560,7 @@ function SessionCompleteDialog({ open, onAddMinutes, onKeepGoing, onClose, categ
     const whole = clampWholeNumber(Number(minutes), 0, 240)
     if (whole < 1) return
     setCustomMinutes('')
+    saveJournal()
     onAddMinutes(whole)
   }
 
@@ -1512,6 +1570,7 @@ function SessionCompleteDialog({ open, onAddMinutes, onKeepGoing, onClose, categ
       className="sticking-feedback session-complete"
       onCancel={(event) => {
         event.preventDefault()
+        saveJournal()
         onClose()
       }}
     >
@@ -1561,6 +1620,7 @@ function SessionCompleteDialog({ open, onAddMinutes, onKeepGoing, onClose, categ
               type="button"
               onClick={() => {
                 setCustomMinutes('')
+                saveJournal()
                 onKeepGoing()
               }}
             >
@@ -1582,8 +1642,18 @@ function SessionCompleteDialog({ open, onAddMinutes, onKeepGoing, onClose, categ
           />
           <button className="secondary-button" type="submit" disabled={!(Number(customMinutes) >= 1)}>Add</button>
         </div>
+        {person ? <SessionNotes draft={journal} onChange={setJournal} /> : null}
         <div className="sticking-feedback-actions">
-          <button className="primary-button" type="button" onClick={onClose}>Done</button>
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => {
+              saveJournal()
+              onClose()
+            }}
+          >
+            {hasJournal ? 'Save & Done' : 'Done'}
+          </button>
         </div>
       </form>
     </dialog>
@@ -1764,6 +1834,7 @@ function PracticeTimer({ tool, onComplete, busy = false, defaultMinutes = DEFAUL
       )}
       <SessionCompleteDialog
         open={isCompleteOpen}
+        tool={tool}
         onClose={() => setIsCompleteOpen(false)}
         onAddMinutes={(minutes) => {
           setIsCompleteOpen(false)
@@ -2923,6 +2994,7 @@ function PracticeSession({
       </div>
       <SessionCompleteDialog
         open={isCompleteOpen}
+        tool={practiceTool}
         onClose={() => setIsCompleteOpen(false)}
         onAddMinutes={addMinutes}
         onKeepGoing={keepGoing}
@@ -6909,7 +6981,9 @@ function formatPracticeTime(seconds) {
 // with each tool against it (src/lib/practiceLog.js).
 function PracticePin() {
   const person = usePracticePin()
-  const isStatsPage = useLocation().pathname === '/practice-stats'
+  const { pathname } = useLocation()
+  const isStatsPage = pathname === '/practice-stats'
+  const isJournalPage = pathname === '/journal'
   const [isEditing, setIsEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [status, setStatus] = useState(null)
@@ -6941,6 +7015,7 @@ function PracticePin() {
       <div className="practice-pin">
         <span>Logging practice for {person.name.split(' ')[0]}</span>
         {isStatsPage ? null : <Link className="dropdown-link" to="/practice-stats">My Stats</Link>}
+        {isJournalPage ? null : <Link className="dropdown-link" to="/journal">My Journal</Link>}
         <button className="dropdown-link" type="button" onClick={() => setIsEditing(true)}>Change PIN</button>
       </div>
     )
@@ -7276,6 +7351,137 @@ function PracticeStatsPage() {
   )
 }
 
+const JOURNAL_PAGE_SIZE = 20
+
+function formatJournalTime(iso) {
+  const date = new Date(iso)
+  const day = date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${day}, ${time}`
+}
+
+// Journal entries, newest first, a page at a time (src/lib/practiceJournal.js).
+function PracticeJournal({ entries }) {
+  const [shown, setShown] = useState(JOURNAL_PAGE_SIZE)
+  if (entries.length === 0) {
+    return <p className="student-notes-status">No journal entries yet. When a session timer runs out, rate the session and add notes, and they show up here.</p>
+  }
+  return (
+    <div className="practice-journal">
+      <ol className="practice-journal-list">
+        {entries.slice(0, shown).map((entry) => (
+          <li className="practice-journal-entry" key={entry.id}>
+            <div className="practice-journal-meta">
+              <span className="practice-journal-tool">{PRACTICE_TOOL_LABELS[entry.tool] ?? entry.tool}</span>
+              <time dateTime={entry.at}>{formatJournalTime(entry.at)}</time>
+            </div>
+            {JOURNAL_RATINGS.some(({ name }) => entry[name] != null) ? (
+              <div className="practice-journal-ratings">
+                {JOURNAL_RATINGS.filter(({ name }) => entry[name] != null).map(({ name, label }) => (
+                  <span className={`practice-journal-rating is-${name}`} key={name}>
+                    {label} <strong>{entry[name]}</strong>/5
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {entry.notes ? <p className="practice-journal-notes">{entry.notes}</p> : null}
+          </li>
+        ))}
+      </ol>
+      {entries.length > shown ? (
+        <button className="secondary-button practice-journal-more" type="button" onClick={() => setShown((count) => count + JOURNAL_PAGE_SIZE)}>
+          Show older
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+// The journal for whoever's PIN this browser remembers. Luke can pick
+// anyone's; everyone else sees only their own (the server enforces it).
+function PracticeJournalPage() {
+  const person = usePracticePin()
+  const pin = person?.pin ?? null
+  // Who's being looked at, and the list to pick from, belong to one PIN.
+  const [picked, setPicked] = useState({ pin: null, slug: null })
+  const viewing = picked.pin === pin ? picked.slug : null
+  const [peopleState, setPeopleState] = useState({ pin: null, list: null })
+  const people = peopleState.pin === pin ? peopleState.list : null
+  const loadKey = `${pin}/${viewing ?? ''}`
+  const [loaded, setLoaded] = useState({ key: null })
+  const state = loaded.key === loadKey ? loaded : { status: 'loading' }
+
+  useEffect(() => {
+    document.title = 'Practice Journal · Luke Markham'
+  }, [])
+
+  useEffect(() => {
+    if (!pin) return undefined
+    let cancelled = false
+    // Only Luke's PIN gets a list back.
+    fetchJournalPeople(pin)
+      .then((list) => {
+        if (!cancelled) setPeopleState({ pin, list })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [pin])
+
+  useEffect(() => {
+    if (!pin) return undefined
+    let cancelled = false
+    const key = `${pin}/${viewing ?? ''}`
+    fetchJournal(pin, viewing)
+      .then((journal) => {
+        if (!cancelled) setLoaded(journal ? { key, status: 'ready', ...journal } : { key, status: 'unknown' })
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ key, status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pin, viewing])
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(20px, 3vw, 30px)' }}>
+        <div style={metaStyle}>Practice Journal</div>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(30px, 4vw, 42px)', marginBottom: '16px' }}>
+          {state.status === 'ready' ? state.name : person ? '\u00a0' : 'Your Journal'}
+        </h1>
+        {people?.length ? (
+          <div className="practice-journal-picker">
+            <select
+              className="control-input"
+              aria-label="Whose journal"
+              value={viewing ?? ''}
+              onChange={(event) => setPicked({ pin, slug: event.target.value || null })}
+            >
+              <option value="">My journal</option>
+              {people.filter((entry) => entry.name !== person?.name).map((entry) => (
+                <option key={entry.slug} value={entry.slug}>{entry.name}</option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        {person ? null : <PracticePin />}
+        <div className="surface-card student-notes-card" style={cardStyle}>
+          {!person ? <p className="student-notes-status">Enter your PIN to see your journal.</p> : null}
+          {person && state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
+          {person && state.status === 'unknown' ? <p className="student-notes-status">{"That PIN isn't set up any more."}</p> : null}
+          {person && state.status === 'error' ? <p className="student-notes-status">{"The journal couldn't be loaded right now."}</p> : null}
+          {person && state.status === 'ready' ? <PracticeJournal key={viewing ?? ''} entries={state.entries} /> : null}
+        </div>
+      </section>
+      <FloatingMetronome />
+    </div>
+  )
+}
+
 // A student's lesson notes, from the Google Doc Luke keeps for them (see
 // netlify/lib/studentNotes.mjs). The address is the student's name, like
 // /oliver-otto. Pages are unlisted: nothing links to them and search engines
@@ -7286,6 +7492,25 @@ function StudentPage() {
   const [state, setState] = useState({ status: 'loading' })
   const [practiceDays, setPracticeDays] = useState(null)
   const [practiceAnswers, setPracticeAnswers] = useState(null)
+  const person = usePracticePin()
+  const journalKey = person ? `${person.pin}/${slug}` : null
+  const [journalState, setJournalState] = useState(null)
+  const journal = journalState && journalState.key === journalKey ? journalState.found : null
+
+  // Private: shown only to the student themselves and to Luke, which the
+  // server decides from the PIN.
+  useEffect(() => {
+    if (!person) return undefined
+    let cancelled = false
+    fetchJournal(person.pin, slug)
+      .then((found) => {
+        if (!cancelled) setJournalState({ key: `${person.pin}/${slug}`, found })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [person, slug])
 
   useEffect(() => {
     const robots = document.createElement('meta')
@@ -7370,6 +7595,13 @@ function StudentPage() {
           <div className="surface-card student-notes-card" style={cardStyle}>
             <h2 className="card-title">Practice</h2>
             <PracticeStats days={practiceDays} answers={practiceAnswers} />
+          </div>
+        ) : null}
+
+        {state.status === 'ready' && journal ? (
+          <div className="surface-card student-notes-card" style={cardStyle}>
+            <h2 className="card-title">Practice Journal</h2>
+            <PracticeJournal entries={journal.entries} />
           </div>
         ) : null}
       </section>
@@ -7540,6 +7772,7 @@ function App() {
         <Route path="/audio" element={<AudioPage />} />
         <Route path="/photography" element={<PhotographyPage />} />
         <Route path="/practice-stats" element={<PracticeStatsPage />} />
+        <Route path="/journal" element={<PracticeJournalPage />} />
         <Route path="/bio" element={<DocPage key="bio" page="bio" title="Bio" />} />
         <Route path="/credits" element={<DocPage key="credits" page="credits" title="Credits" />} />
         <Route path="/gear-shop" element={<GearShopPage />} />

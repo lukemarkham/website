@@ -3708,6 +3708,125 @@ button.ear-chord-result:focus-visible {
   margin-top: 22px;
 }
 
+/* Session notes in the session-complete dialog (SessionNotes), for the
+   practice journal. */
+.session-notes {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--surface-border);
+}
+
+.session-notes-rating {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.session-notes-rating-label {
+  font-size: 14px;
+  color: var(--text-muted, inherit);
+}
+
+.session-notes-scale {
+  display: flex;
+  gap: 6px;
+}
+
+.session-notes-scale button {
+  width: 36px;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+@media (max-width: 480px) {
+  .session-notes-rating {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+.session-notes-scale button[aria-checked='true'] {
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  background: rgba(212, 199, 161, 0.14);
+}
+
+.session-complete .control-input.session-notes-text {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  text-align: left;
+}
+
+/* The practice journal (PracticeJournal, /journal and student pages). */
+.practice-journal-picker {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.practice-journal-picker .control-input {
+  width: auto;
+  min-width: 220px;
+}
+
+.practice-journal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.practice-journal-entry {
+  padding: 16px 0;
+  border-top: 1px solid var(--surface-border);
+}
+
+.practice-journal-entry:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.practice-journal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.practice-journal-tool {
+  font-weight: 600;
+  opacity: 1;
+  color: var(--accent-strong);
+}
+
+.practice-journal-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.practice-journal-notes {
+  margin: 10px auto 0;
+  max-width: 60ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.practice-journal-more {
+  display: block;
+  width: auto;
+  margin: 12px auto 0;
+}
+
 /* Practice PIN under each tool's title, and practice stats (PracticePin,
    PracticeStats). */
 .nav-practice-dot {

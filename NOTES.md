@@ -3,6 +3,25 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-11-30 — Practice journal
+
+- The Session complete dialog now has a Session Notes section for anyone
+  logged in: Satisfaction, Focus and Frustration 1-5 (press again to clear)
+  and free notes, all optional. Whatever's filled in is saved however the
+  dialog is left (Save & Done, +time, Until I stop, Escape), tagged with the
+  tool (the metronomes use the drums/keys category chosen).
+- `/journal` ("My Journal" in the Log In menu) lists entries newest first,
+  20 at a time. Luke's PIN gets a picker for anyone's journal. Student pages
+  show a Practice Journal card only to that student and Luke; the server
+  checks the PIN (`netlify/lib/practiceJournal.mjs`), so nobody else can read one.
+- Storage: one Netlify blob per entry in the `practice-journal` store, about
+  1 KB each. The page reads the newest 200.
+- Checked in Chrome on Tempo Guessr (desktop and phone width) and the access
+  rules against the handler. Not yet run on the drum generators or metronomes.
+- Open: no editing or deleting entries yet. A session ended by "Until I
+  stop" then Finish on the shared timer has no dialog, so no notes.
+- `src/lib/independence.js` still has its uncommitted edits from earlier.
+
 ## 2026-11-12 — "Until I stop" on a session's end
 
 - The Session complete dialog has a third option next to +5/+10 min: "Until

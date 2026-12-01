@@ -130,6 +130,17 @@ Luke's Command Calendar app (`~/calendar`, `practice-sync.js`) reads his
 totals by PIN to tick off practice tasks, so keep the tool ids and the
 `?pin=` response shape stable, or update it there too.
 
+## Practice journal
+
+When a session timer runs out, `SessionCompleteDialog` shows Session Notes
+to anyone logged in (`SessionNotes`): Satisfaction, Focus and Frustration
+1-5 plus free notes, saved however the dialog closes (pass `tool` to the
+dialog; the metronomes use their category). Entries are private: one blob
+each under the PIN (`netlify/functions/practice-journal.mjs`, rules in
+`netlify/lib/practiceJournal.mjs`), readable only with that person's PIN or
+Luke's. They show at `/journal` (Luke can pick anyone) and on the student
+page, to that student and Luke only. Browser side is `src/lib/practiceJournal.js`.
+
 ## Remembered settings
 
 Each person's settings on the practice tools follow their practice PIN
