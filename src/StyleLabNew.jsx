@@ -178,34 +178,31 @@ function QuietReviews() {
   )
 }
 
+// One desktop screen, no scrolling: the nav goes to everything else.
 export function Quiet() {
   return (
     <div className="sn-quiet">
-      <header className="sn-quiet-hero">
-        <img className="sn-quiet-photo" src={nightB} alt="" />
-        <nav className="sn-quiet-nav">
-          <span className="sn-quiet-links">{NAV.map((item) => <a key={item}>{item}</a>)}<a>Log In</a></span>
-        </nav>
-        <div className="sn-quiet-title">
-          <h1>LUKE MARKHAM</h1>
-          <p className="sn-quiet-small sn-quiet-meta">{META}</p>
-        </div>
+      <img className="sn-quiet-photo" src={nightB} alt="" />
+      <nav className="sn-quiet-nav">
+        <span className="sn-quiet-links">{NAV.map((item) => <a key={item}>{item}</a>)}<a>Log In</a></span>
+      </nav>
+
+      <header className="sn-quiet-title">
+        <h1>LUKE MARKHAM</h1>
+        <p className="sn-quiet-small sn-quiet-meta">{META}</p>
+        <p className="sn-quiet-line">{HEADLINE}</p>
       </header>
 
-      <section className="sn-quiet-section">
-        <h2>{HEADLINE}</h2>
-        <div className="sn-quiet-services">
-          {SERVICES.map((service) => (
-            <div key={service.title}>
-              <h3>{service.title}</h3>
-              <p>{service.text}</p>
-            </div>
-          ))}
-        </div>
+      <section className="sn-quiet-services">
+        {SERVICES.map((service) => (
+          <div key={service.title}>
+            <h3>{service.title}</h3>
+            <p>{service.text}</p>
+          </div>
+        ))}
       </section>
 
-      <section className="sn-quiet-section">
-        <p className="sn-quiet-small">Five stars on SoundBetter</p>
+      <section className="sn-quiet-reviews">
         <QuietReviews />
         <a className="sn-quiet-button">Work with Luke</a>
       </section>
