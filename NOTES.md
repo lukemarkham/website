@@ -11,6 +11,12 @@ either machine. Newest first.
   places after the first, so the review on screen doesn't change.
 - Confirmed the 2026-11-30 practice journal push deployed (live bundle has
   Session Notes, journal function answers).
+- Three new redesign mockups on `style-mockups` (merged up to date with
+  main): `/style-lab?v=orbit` (Pluto poster: paper, orange orbit lines,
+  B&W night photo in a circle), `?v=index` (EVS: black, yellow, numbered
+  service list) and `?v=quiet` (TURA: soft charcoal, huge centred name,
+  the red photo as the only colour). Code in `src/StyleLabNew.jsx` and
+  `src/styleLabNew.css`. Waiting on Luke's pick.
 - `src/lib/independence.js` still has its uncommitted edits from earlier.
 
 ## 2026-11-30 — Practice journal
