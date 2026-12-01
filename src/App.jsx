@@ -496,7 +496,7 @@ const socialLinks = [
 
 // The same masthead on every page; practice pages get a shorter one without
 // the social icons, so the tool stays on screen.
-function SiteNav() {
+export function SiteNav() {
   const { pathname } = useLocation()
   const hasGear = useReverbHasListings()
   const compact = PRACTICE_PATHS.has(pathname)

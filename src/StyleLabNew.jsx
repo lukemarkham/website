@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from 'react'
 import { reviews } from './data/reviews'
+import { SiteNav } from './App'
 import nightA from './assets/hero-photos-optimized/IMG_20230805_203439.webp'
 import nightB from './assets/hero-photos-optimized/IMG_20230805_203444.webp'
 import './styleLabNew.css'
@@ -179,18 +180,17 @@ function QuietReviews() {
 }
 
 // One desktop screen, no scrolling: the nav goes to everything else.
+// One desktop screen, no scrolling: the site's own masthead (Megrim name,
+// slashed menu, icons) takes you everywhere else.
 export function Quiet() {
   return (
     <div className="sn-quiet">
       <img className="sn-quiet-photo" src={nightB} alt="" />
-      <nav className="sn-quiet-nav">
-        <span className="sn-quiet-links">{NAV.map((item) => <a key={item}>{item}</a>)}<a>Log In</a></span>
-      </nav>
+      <div className="sn-quiet-masthead"><SiteNav /></div>
 
       <header className="sn-quiet-title">
-        <h1>LUKE MARKHAM</h1>
         <p className="sn-quiet-small sn-quiet-meta">{META}</p>
-        <p className="sn-quiet-line">{HEADLINE}</p>
+        <h1 className="sn-quiet-line">{HEADLINE}</h1>
       </header>
 
       <section className="sn-quiet-services">
