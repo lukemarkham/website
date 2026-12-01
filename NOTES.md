@@ -3,6 +3,16 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-12-01 — Reviews in random order
+
+- The home page review gallery shuffles the reviews on every visit instead
+  of newest first; still 5-star only (saved list filtered too, as a guard).
+  New SoundBetter reviews that arrive after load are slotted in at random
+  places after the first, so the review on screen doesn't change.
+- Confirmed the 2026-11-30 practice journal push deployed (live bundle has
+  Session Notes, journal function answers).
+- `src/lib/independence.js` still has its uncommitted edits from earlier.
+
 ## 2026-11-30 — Practice journal
 
 - The Session complete dialog now has a Session Notes section for anyone

@@ -27,7 +27,7 @@ site's hero photos work the same way: originals in the gitignored
 The home page review gallery reads Luke's SoundBetter profile once a day
 (`netlify/functions/soundbetter-reviews.mjs`, parsing in
 `netlify/lib/soundbetterReviews.mjs`) and shows any 5-star review newer than
-the saved ones in `src/data/reviews.js`, newest first. The profile only shows
+the saved ones in `src/data/reviews.js`, all in a random order on each visit. The profile only shows
 the 20 most recent, so the saved list is what keeps older reviews on the
 site. After the start-of-session pull, run `npm run reviews:sync`: it appends
 reviews the saved list is missing. Fix only obvious typos in what it adds (a

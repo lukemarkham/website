@@ -614,15 +614,21 @@ function SiteNav() {
 }
 
 // The saved reviews (src/data/reviews.js) plus any newer ones SoundBetter has
-// (netlify/functions/soundbetter-reviews.mjs, refreshed daily), newest first.
-// A saved review keeps its saved wording, which has typos fixed; the saved
-// list alone shows until SoundBetter answers, or if it can't be reached.
-function byNewest(list) {
-  return [...list].sort((a, b) => Number(b.id.slice(7)) - Number(a.id.slice(7)))
+// (netlify/functions/soundbetter-reviews.mjs, refreshed daily), 5-star only,
+// in a fresh random order on each visit. A saved review keeps its saved
+// wording, which has typos fixed; the saved list alone shows until
+// SoundBetter answers, or if it can't be reached.
+function shuffled(list) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
 }
 
 function useReviews() {
-  const [all, setAll] = useState(() => byNewest(reviews))
+  const [all, setAll] = useState(() => shuffled(reviews.filter((review) => review.stars === 5)))
   useEffect(() => {
     let cancelled = false
     fetch('/.netlify/functions/soundbetter-reviews')
@@ -631,7 +637,16 @@ function useReviews() {
         if (cancelled || !Array.isArray(data?.reviews)) return
         const saved = new Set(reviews.map((review) => review.id))
         const fresh = data.reviews.filter((review) => !saved.has(review.id) && review.stars === 5)
-        if (fresh.length > 0) setAll(byNewest([...reviews, ...fresh]))
+        if (fresh.length === 0) return
+        // Slot new ones in at random places after the first, so the review
+        // already on screen doesn't change under the reader.
+        setAll((current) => {
+          const next = [...current]
+          for (const review of fresh) {
+            next.splice(1 + Math.floor(Math.random() * next.length), 0, review)
+          }
+          return next
+        })
       })
       .catch(() => {})
     return () => {
