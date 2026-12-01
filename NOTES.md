@@ -22,6 +22,8 @@ either machine. Newest first.
   cream). Next is a site-wide pass so they match: charcoal, Jost, red
   accents, mocked up first. The masthead also sits higher on Home than on
   other pages.
+- **Start the next session here:** Luke deferred the site-wide pass and asked
+  to begin with it next time. Mock up Bio, Video and the Metronome first.
 
 ## 2026-12-01 — Reviews in random order
 
