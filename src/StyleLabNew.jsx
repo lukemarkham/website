@@ -139,17 +139,12 @@ export function Quiet() {
       <section className="sn-quiet-screen sn-quiet-hero">
         <img className="sn-quiet-photo" src={nightB} alt="" />
         <nav className="sn-quiet-nav">
-          <span className="sn-quiet-mark">LU<br />KE</span>
           <span className="sn-quiet-links">{NAV.map((item) => <a key={item}>{item}</a>)}<a>Log In</a></span>
         </nav>
-        <div className="sn-quiet-social" aria-hidden="true"><i /><i /><i /></div>
-        <div className="sn-quiet-scroll">SCROLL</div>
         <div className="sn-quiet-title">
-          <p className="sn-quiet-small">I am</p>
           <h1>LUKE MARKHAM</h1>
-          <p className="sn-quiet-small sn-quiet-right">{META}</p>
+          <p className="sn-quiet-small sn-quiet-meta">{META}</p>
         </div>
-        <span className="sn-quiet-index">.01</span>
       </section>
 
       <section className="sn-quiet-screen">
@@ -162,7 +157,6 @@ export function Quiet() {
             </div>
           ))}
         </div>
-        <span className="sn-quiet-index">.02</span>
       </section>
 
       <section className="sn-quiet-screen">
@@ -170,7 +164,6 @@ export function Quiet() {
         <blockquote>{SHORT[1]?.quote ?? SHORT[0]?.quote}</blockquote>
         <p className="sn-quiet-who"><Stars /> {(SHORT[1] ?? SHORT[0])?.source}</p>
         <a className="sn-quiet-button">Work with Luke</a>
-        <span className="sn-quiet-index">.03</span>
       </section>
     </div>
   )
