@@ -1,5 +1,5 @@
 import './App.css'
-import { BrowserRouter, Routes, Route, Link, Navigate, useParams, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Link, Navigate, useParams, useLocation, useNavigate } from 'react-router-dom'
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { photographyShots } from './data/photography'
 import { reviews } from './data/reviews'
@@ -27,6 +27,7 @@ import {
   fetchStudentPractice,
   localDay,
   lookUpPracticePin,
+  readPracticePin,
   releaseHeldPractice,
   rememberPracticePin,
   summarizePractice,
@@ -34,12 +35,19 @@ import {
   usePracticePin,
   useRecentActivity,
 } from './lib/practiceLog'
+import { fetchAnswerStatsByPin, fetchStudentAnswerStats, useAnswerStats, useAnswerTimer } from './lib/answerStats'
+import { RememberedSettings, useSetting } from './lib/userSettings'
+import { JOURNAL_RATINGS, fetchJournal, fetchJournalPeople, saveJournalEntry } from './lib/practiceJournal'
+import { useScreenWakeLock } from './lib/wakeLock'
+import { RUDIMENTS, RUDIMENT_FAMILIES, RUDIMENT_NUMBERS, parseGroup, pickRudiment } from './lib/rudiments'
+import { renderRudiment } from './lib/rudimentNotation'
+import { answerWeight, pickWeighted as pickByWeight, typicalAnswerTime } from './lib/answerWeights'
 import { loadVexFlow, renderFillNotation } from './lib/fillNotation'
 import { DRUM_KEYS, renderDrumNotation } from './lib/drumNotation'
 import { renderChartNotation, revealChart } from './lib/chartNotation'
 import { SET_UP_FEELS, SET_UP_FILL_LENGTHS, SET_UP_LENGTHS, generateSetUpPhrase, performPhrase } from './lib/setUps'
 import { arrangeBand } from './lib/setUpBand'
-import { HAND_CYCLE_BEATS, HAND_RATES, drawHandSticking } from './lib/handStickings'
+import { HAND_CYCLE_BEATS, HAND_RATES, RUDIMENT_CHANCE, drawHandSticking, drawRudiment, rudimentsFor, strokeGrace, strokeHand } from './lib/handStickings'
 import {
   COUNT_SYLLABLES,
   INSTRUMENTS,
@@ -47,7 +55,7 @@ import {
   isHand,
   limbName,
 } from './lib/independence'
-import { MIN_NOTES, PROGRESSION_TYPES, matchesChord, randomQuestion } from './lib/chordProgressions'
+import { MIN_NOTES, PROGRESSIONS as KEYBOARD_PROGRESSIONS, PROGRESSION_TYPES, matchesChord, randomQuestion } from './lib/chordProgressions'
 import { createPianoSampler } from './lib/pianoSampler'
 import {
   BASS_INSTRUMENTS,
@@ -61,9 +69,10 @@ import {
 } from './lib/chordSynth'
 
 const YOUTUBE_PLAYLIST_ID = 'PLb3uq0jpJ8q-KEpFbTwJdOXcoNcaZoneA'
-const YOUTUBE_API_KEY = import.meta.env.VITE_YOUTUBE_API_KEY
 const SPOTIFY_PLAYLIST_ID = '63XW9ECd3X1hKJIMR0T7fr'
 const SOUNDBETTER_MAP_URL = 'https://soundbetter.com/profiles/45761-luke-markham/map'
+const SOUNDBETTER_MAP_IMAGE = '/.netlify/functions/soundbetter-map'
+const SOUNDBETTER_MAP_FALLBACK = '/soundbetter-map/client-map.png'
 const REVERB_SHOP_SLUG = import.meta.env.VITE_REVERB_SHOP_SLUG || 'lukes-gear-emporium-220'
 const REVERB_SHOP_URL = import.meta.env.VITE_REVERB_SHOP_URL || `https://reverb.com/shop/${REVERB_SHOP_SLUG}`
 const REVERB_EMBED_SCRIPT_URL = 'https://d1g5417jjjo7sf.cloudfront.net/assets/embed/reverb.js'
@@ -158,12 +167,6 @@ const mutedTextStyle = {
   color: 'var(--text-muted)',
   lineHeight: 1.75,
   margin: 0,
-}
-
-const gridStyle = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-  gap: '20px',
 }
 
 const cardStyle = {
@@ -339,6 +342,7 @@ const practiceToolMenu = [
     tools: [
       { label: 'Fill Generator', to: '/fill-generator' },
       { label: 'Sticking Generator', to: '/sticking-generator' },
+      { label: 'Rudiments', to: '/rudiments' },
       { label: 'Independence', to: '/independence' },
       { label: 'Sight Reading', to: '/sight-reading' },
     ],
@@ -348,6 +352,31 @@ const practiceToolMenu = [
   { label: 'Metronome', to: '/metronome' },
   { label: 'Tempo Guessr', to: '/tempo-guessr' },
 ]
+
+// Every page the practice log applies to: the tools in the menu (so a new
+// tool there gets it too) and the stats page.
+const PRACTICE_PATHS = new Set([
+  ...practiceToolMenu.flatMap((item) => (item.tools ? item.tools.map((tool) => tool.to) : [item.to])),
+  '/practice-stats',
+  '/journal',
+])
+
+// The practice PIN, at the top right of every page: "Logged in as: <first name>"
+// once it's entered, "Log In" until then. The menu holds the PIN form, the stats
+// link and the way to change or stop.
+function NavPracticePin() {
+  const person = usePracticePin()
+  return (
+    <div className="nav-dropdown is-end nav-practice">
+      <button type="button" className="nav-link nav-trigger" aria-haspopup="menu">
+        {person ? <><span className="nav-practice-dot" aria-hidden="true" />Logged in as: {person.name.split(' ')[0]}</> : 'Log In'}
+      </button>
+      <div className="nav-dropdown-menu" role="menu">
+        <PracticePin />
+      </div>
+    </div>
+  )
+}
 
 function NavSubmenu({ label, tools }) {
   const [open, setOpen] = useState(false)
@@ -377,14 +406,141 @@ function NavSubmenu({ label, tools }) {
   )
 }
 
-function SiteNav({ showHomeLink = false }) {
+const services = [
+  {
+    path: '/session-work',
+    title: 'Session Work and Production',
+    copy: [
+      'Remote and in-person drum tracking with parts shaped around the song, the artist, and the production.',
+      'Arrangement support, editing, programming, and practical problem-solving for artists and producers.',
+    ],
+    contact: 'Ask About Sessions',
+    subject: 'Session Work',
+  },
+  {
+    path: '/live-performance',
+    title: 'Live Performance',
+    copy: ['Prepared, adaptable drum support for live dates, artist sets, rehearsals, and performance-focused projects.'],
+    contact: 'Ask About Live Dates',
+    subject: 'Live Performance',
+  },
+  {
+    path: '/education',
+    title: 'Education',
+    copy: ['One-on-one instruction for students who want stronger time, better feel, cleaner technique, and a more musical approach to the kit.'],
+    contact: 'Ask About Lessons',
+    subject: 'Private Drum Lessons',
+  },
+]
+
+// Off until the service pages have their copy; the pages themselves stay up.
+const SHOW_SERVICES = false
+
+// Off for now; the page itself stays up.
+const SHOW_BOOK_LIST = false
+
+// Asked in the browser, once per visit, since every page's nav wants the answer
+// (Reverb turns Netlify's servers away). Gear Shop stays out of the nav if Reverb
+// can't be reached.
+let reverbListings = null
+
+function useReverbHasListings() {
+  const [hasListings, setHasListings] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    reverbListings ??= fetch(`https://api.reverb.com/api/listings/all?shop=${REVERB_SHOP_SLUG}&per_page=1`, {
+      headers: { 'Accept-Version': '3.0', Accept: 'application/hal+json' },
+    })
+      .then((response) => (response.ok ? response.json() : { total: 0 }))
+      .then((data) => data.total > 0)
+      .catch(() => false)
+    reverbListings.then((value) => {
+      if (!cancelled) setHasListings(value)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return hasListings
+}
+
+const socialLinks = [
+  {
+    label: 'Twitter',
+    href: 'https://twitter.com/Luke_Markham',
+    icon: 'M21.543 7.104c.015.211.015.423.015.636 0 6.507-4.954 14.01-14.01 14.01v-.003A13.94 13.94 0 0 1 0 19.539a9.88 9.88 0 0 0 7.287-2.041 4.93 4.93 0 0 1-4.6-3.42 4.916 4.916 0 0 0 2.223-.084A4.926 4.926 0 0 1 .96 9.167v-.062a4.887 4.887 0 0 0 2.235.616A4.928 4.928 0 0 1 1.67 3.148 13.98 13.98 0 0 0 11.82 8.292a4.929 4.929 0 0 1 8.39-4.49 9.868 9.868 0 0 0 3.128-1.196 4.941 4.941 0 0 1-2.165 2.724A9.828 9.828 0 0 0 24 4.555a10.019 10.019 0 0 1-2.457 2.549z',
+  },
+  {
+    label: 'Twitch',
+    href: 'https://www.twitch.tv/slywalker_sound',
+    icon: 'M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z',
+  },
+  {
+    label: 'YouTube',
+    href: 'https://www.youtube.com/user/lukemarkhamofficial',
+    icon: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z',
+  },
+  {
+    label: 'Instagram',
+    href: 'https://instagram.com/lukesmarkham',
+    icon: 'M12 0C8.74 0 8.333.015 7.053.072 5.775.132 4.905.333 4.14.63c-.789.306-1.459.717-2.126 1.384S.935 3.35.63 4.14C.333 4.905.131 5.775.072 7.053.012 8.333 0 8.74 0 12s.015 3.667.072 4.947c.06 1.277.261 2.148.558 2.913.306.788.717 1.459 1.384 2.126.667.666 1.336 1.079 2.126 1.384.766.296 1.636.499 2.913.558C8.333 23.988 8.74 24 12 24s3.667-.015 4.947-.072c1.277-.06 2.148-.262 2.913-.558.788-.306 1.459-.718 2.126-1.384.666-.667 1.079-1.335 1.384-2.126.296-.765.499-1.636.558-2.913.06-1.28.072-1.687.072-4.947s-.015-3.667-.072-4.947c-.06-1.277-.262-2.149-.558-2.913-.306-.789-.718-1.459-1.384-2.126C21.319 1.347 20.651.935 19.86.63c-.765-.297-1.636-.499-2.913-.558C15.667.012 15.26 0 12 0zm0 2.16c3.203 0 3.585.016 4.85.071 1.17.055 1.805.249 2.227.415.562.217.96.477 1.382.896.419.42.679.819.896 1.381.164.422.36 1.057.413 2.227.057 1.266.07 1.646.07 4.85s-.015 3.585-.074 4.85c-.061 1.17-.256 1.805-.421 2.227-.224.562-.479.96-.899 1.382-.419.419-.824.679-1.38.896-.42.164-1.065.36-2.235.413-1.274.057-1.649.07-4.859.07-3.211 0-3.586-.015-4.859-.074-1.171-.061-1.816-.256-2.236-.421-.569-.224-.96-.479-1.379-.899-.421-.419-.69-.824-.9-1.38-.165-.42-.359-1.065-.42-2.235-.045-1.26-.061-1.649-.061-4.844 0-3.196.016-3.586.061-4.861.061-1.17.255-1.814.42-2.234.21-.57.479-.96.9-1.381.419-.419.81-.689 1.379-.898.42-.166 1.051-.361 2.221-.421 1.275-.045 1.65-.06 4.859-.06l.045.03zm0 3.678c-3.405 0-6.162 2.76-6.162 6.162 0 3.405 2.76 6.162 6.162 6.162 3.405 0 6.162-2.76 6.162-6.162 0-3.405-2.76-6.162-6.162-6.162zM12 16c-2.21 0-4-1.79-4-4s1.79-4 4-4 4 1.79 4 4-1.79 4-4 4zm7.846-10.405c0 .795-.646 1.44-1.44 1.44-.795 0-1.44-.646-1.44-1.44 0-.794.646-1.439 1.44-1.439.793-.001 1.44.645 1.44 1.439z',
+  },
+  {
+    label: 'Spotify',
+    href: 'https://open.spotify.com/user/lukemarkhamofficial',
+    icon: 'M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z',
+  },
+]
+
+// The same masthead on every page; practice pages get a shorter one without
+// the social icons, so the tool stays on screen.
+function SiteNav() {
+  const { pathname } = useLocation()
+  const hasGear = useReverbHasListings()
+  const compact = PRACTICE_PATHS.has(pathname)
+
   return (
-    <nav className="site-nav">
-      <div className="wordmark">Luke Markham</div>
+    <nav className={`site-nav${compact ? ' is-compact' : ''}`}>
+      <Link className="wordmark" to="/">Luke Markham</Link>
       <div className="nav-links">
-        {showHomeLink ? <Link className="nav-link" to="/">Home</Link> : null}
-        <a className="nav-link" href="/#about">About</a>
-        <a className="nav-link" href="/#services">Services</a>
+        <Link className="nav-link" to="/">Home</Link>
+        <div className="nav-dropdown">
+          <button
+            type="button"
+            className="nav-link nav-trigger"
+            aria-haspopup="menu"
+          >
+            About
+          </button>
+          <div className="nav-dropdown-menu" role="menu">
+            <Link className="dropdown-link" to="/bio">
+              Bio
+            </Link>
+            <Link className="dropdown-link" to="/credits">
+              Credits
+            </Link>
+          </div>
+        </div>
+        {SHOW_SERVICES ? (
+          <div className="nav-dropdown nav-services">
+            <button
+              type="button"
+              className="nav-link nav-trigger"
+              aria-haspopup="menu"
+            >
+              Services
+            </button>
+            <div className="nav-dropdown-menu" role="menu">
+              {services.map((service) => (
+                <Link className="dropdown-link" to={service.path} key={service.path}>
+                  {service.title}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="nav-dropdown">
           <button
             type="button"
@@ -422,10 +578,10 @@ function SiteNav({ showHomeLink = false }) {
             )}
           </div>
         </div>
-        <a className="nav-link" href="/#store">Beat Store</a>
-        <a className="nav-link" href="/#gear-shop">Gear Shop</a>
-        <a className="nav-link" href="/#contact">Contact</a>
-        <div className="nav-dropdown">
+        <Link className="nav-link" to="/beats">Beat Store</Link>
+        {hasGear ? <Link className="nav-link" to="/gear-shop">Gear Shop</Link> : null}
+        <Link className="nav-link" to="/contact">Contact</Link>
+        <div className="nav-dropdown is-end">
           <button
             type="button"
             className="nav-link nav-trigger"
@@ -437,22 +593,73 @@ function SiteNav({ showHomeLink = false }) {
             <Link className="dropdown-link" to="/photography">
               Photography
             </Link>
+            {SHOW_BOOK_LIST ? (
+              <Link className="dropdown-link" to="/book-list">
+                Book List
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>
+      {compact ? null : (
+        <div className="site-socials">
+          {socialLinks.map((social) => (
+            <a href={social.href} target="_blank" rel="noreferrer" aria-label={social.label} title={social.label} key={social.label}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={social.icon} /></svg>
+            </a>
+          ))}
+        </div>
+      )}
+      <NavPracticePin />
     </nav>
   )
 }
 
-function PrimaryButton({ children }) {
-  return <button className="primary-button">{children}</button>
+// The saved reviews (src/data/reviews.js) plus any newer ones SoundBetter has
+// (netlify/functions/soundbetter-reviews.mjs, refreshed daily), 5-star only,
+// in a fresh random order on each visit. A saved review keeps its saved
+// wording, which has typos fixed; the saved list alone shows until
+// SoundBetter answers, or if it can't be reached.
+function shuffled(list) {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
 }
 
-function SecondaryButton({ children }) {
-  return <button className="secondary-button">{children}</button>
+function useReviews() {
+  const [all, setAll] = useState(() => shuffled(reviews.filter((review) => review.stars === 5)))
+  useEffect(() => {
+    let cancelled = false
+    fetch('/.netlify/functions/soundbetter-reviews')
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (cancelled || !Array.isArray(data?.reviews)) return
+        const saved = new Set(reviews.map((review) => review.id))
+        const fresh = data.reviews.filter((review) => !saved.has(review.id) && review.stars === 5)
+        if (fresh.length === 0) return
+        // Slot new ones in at random places after the first, so the review
+        // already on screen doesn't change under the reader.
+        setAll((current) => {
+          const next = [...current]
+          for (const review of fresh) {
+            next.splice(1 + Math.floor(Math.random() * next.length), 0, review)
+          }
+          return next
+        })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return all
 }
 
 function ReviewGallery() {
+  const reviews = useReviews()
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isReviewVisible, setIsReviewVisible] = useState(true)
   const transitionTimeoutRef = useRef(null)
@@ -489,7 +696,7 @@ function ReviewGallery() {
 
     const intervalId = window.setInterval(() => {
       showReview((currentIndex + 1) % totalReviews)
-    }, 5500)
+    }, 8000)
 
     return () => {
       window.clearInterval(intervalId)
@@ -556,7 +763,27 @@ function ReviewGallery() {
   )
 }
 
+// SoundBetter's "Luke has helped … musicians" line, read with the map; left
+// out if it can't be had (and on the dev server, which has no functions).
+function useClientMapSummary() {
+  const [summary, setSummary] = useState(null)
+  useEffect(() => {
+    let cancelled = false
+    fetch(`${SOUNDBETTER_MAP_IMAGE}?part=summary`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!cancelled && typeof data?.summary === 'string') setSummary(data.summary)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return summary
+}
+
 function ClientMapSection() {
+  const summary = useClientMapSummary()
   return (
     <a
       className="map-card surface-card"
@@ -564,11 +791,17 @@ function ClientMapSection() {
       target="_blank"
       rel="noreferrer"
     >
+      {summary ? <p className="map-card-summary">{summary}</p> : null}
       <div className="map-card-media">
+        {/* The live map from SoundBetter (netlify/functions/soundbetter-map.mjs),
+            or the saved screenshot where functions don't run, as on the dev server. */}
         <img
           className="map-card-image"
-          src="/soundbetter-map/client-map.png"
-          alt="SoundBetter client map preview"
+          src={SOUNDBETTER_MAP_IMAGE}
+          alt="Map of Luke's SoundBetter clients"
+          onError={(event) => {
+            if (!event.currentTarget.src.endsWith(SOUNDBETTER_MAP_FALLBACK)) event.currentTarget.src = SOUNDBETTER_MAP_FALLBACK
+          }}
         />
       </div>
     </a>
@@ -578,23 +811,12 @@ function ClientMapSection() {
 function SoundBetterSection() {
   return (
     <section id="soundbetter" className="surface-panel" style={sectionStyle}>
-      <div className="reviews-header">
-        <div style={metaStyle}>SoundBetter</div>
-        <h2 style={sectionHeadingStyle}>Reviews And Client Map</h2>
-      </div>
-
       <div className="soundbetter-grid">
         <div className="soundbetter-column">
-          <div className="soundbetter-column-header">
-            <span className="soundbetter-kicker">5-Star Reviews</span>
-          </div>
           <ReviewGallery />
         </div>
 
         <div className="soundbetter-column">
-          <div className="soundbetter-column-header">
-            <span className="soundbetter-kicker">Client Map</span>
-          </div>
           <ClientMapSection />
         </div>
       </div>
@@ -655,11 +877,7 @@ function ReverbShopSection() {
   return (
     <section id="gear-shop" className="surface-panel" style={sectionStyle}>
       <div className="reverb-shop-header">
-        <div style={metaStyle}>Reverb</div>
         <h2 style={sectionHeadingStyle}>Gear Shop</h2>
-        <p style={{ ...mutedTextStyle, maxWidth: '720px', margin: '0 auto 22px' }}>
-          Browse available instruments, drums, recording gear, and other listings through Luke's Reverb shop.
-        </p>
       </div>
 
       <div className="reverb-shop-card surface-card">
@@ -685,149 +903,10 @@ function HomePage() {
 
       <section className="hero-shell surface-panel" style={{ ...sectionStyle, padding: 'clamp(32px, 5vw, 60px)', marginBottom: '28px' }}>
         <div style={metaStyle}>Freelance Musician • Drummer • Producer</div>
-        <h1 style={titleStyle}>Drums, production, and musical support for artists who care about the details.</h1>
-        <p style={introStyle}>
-          Luke Markham helps artists, producers, and students bring songs into focus through tasteful drum parts, practical production support, and clear musical communication.
-        </p>
-
-        <div style={buttonRowStyle} className="hero-actions">
-          <a href="#services">
-            <PrimaryButton>View Services</PrimaryButton>
-          </a>
-          <Link to="/video">
-            <SecondaryButton>Watch Video Work</SecondaryButton>
-          </Link>
-          <Link to="/beats">
-            <SecondaryButton>View Beat Store</SecondaryButton>
-          </Link>
-        </div>
-      </section>
-
-      <section id="about" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>About</h2>
-        <p style={{ ...mutedTextStyle, maxWidth: '760px', margin: '0 auto' }}>
-          Luke is an NYC-based drummer, producer, and collaborator with 12+ years of professional experience across remote sessions, live performances, original productions, and private instruction. His work centers on serving the song, keeping the process organized, and making each part feel intentional.
-        </p>
-      </section>
-
-      <section id="services" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>Services</h2>
-        <div style={gridStyle}>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Session Drumming</h3>
-            <p style={mutedTextStyle}>Remote and in-person drum tracking with parts shaped around the song, the artist, and the production.</p>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Production & Editing</h3>
-            <p style={mutedTextStyle}>Arrangement support, editing, programming, and practical problem-solving for artists and producers.</p>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Private Drum Lessons</h3>
-            <p style={mutedTextStyle}>One-on-one instruction for students who want stronger time, better feel, cleaner technique, and a more musical approach to the kit.</p>
-            <a className="text-link" href="mailto:luke@lukemarkham.com?subject=Private%20Drum%20Lessons">Ask About Lessons</a>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Live Performance</h3>
-            <p style={mutedTextStyle}>Prepared, adaptable drum support for live dates, artist sets, rehearsals, and performance-focused projects.</p>
-          </div>
-        </div>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(28px, 3.6vw, 44px)', lineHeight: 1.08, maxWidth: '620px', margin: 0 }}>Drums, production, and musical support for artists who care about the details.</h1>
       </section>
 
       <SoundBetterSection />
-
-      <section id="tools" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>Practice Tools</h2>
-        <div style={gridStyle}>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Tempo Guessr</h3>
-            <Link className="text-link" to="/tempo-guessr">Go to Tempo Guessr</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Metronome</h3>
-            <Link className="text-link" to="/metronome">Go to Metronome</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Fill Generator</h3>
-            <Link className="text-link" to="/fill-generator">Go to Fill Generator</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Sticking Generator</h3>
-            <Link className="text-link" to="/sticking-generator">Go to Sticking Generator</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Independence</h3>
-            <Link className="text-link" to="/independence">Go to Independence</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Sight Reading</h3>
-            <Link className="text-link" to="/sight-reading">Go to Sight Reading</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Progression Ear Trainer</h3>
-            <Link className="text-link" to="/ear-training">Go to Ear Trainer</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Chord Progressions</h3>
-            <Link className="text-link" to="/chord-progressions">Go to Chord Progressions</Link>
-          </div>
-        </div>
-      </section>
-
-      <section id="content" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>Content</h2>
-        <div style={gridStyle}>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Video</h3>
-            <p style={{ ...mutedTextStyle, marginBottom: '18px' }}>
-              Live clips, studio sessions, playthroughs, and performance videos in one dedicated viewing space.
-            </p>
-            <Link className="text-link" to="/video">Open Video Page</Link>
-          </div>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Audio</h3>
-            <p style={{ ...mutedTextStyle, marginBottom: '18px' }}>
-              A listening hub for productions, drum work, beats, and selected recordings.
-            </p>
-            <Link className="text-link" to="/audio">Open Audio Page</Link>
-          </div>
-        </div>
-      </section>
-
-      <section id="extras" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>Extras</h2>
-        <div style={gridStyle}>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Photography</h3>
-            <p style={{ ...mutedTextStyle, marginBottom: '18px' }}>
-              A small gallery for favorite photos, side experiments, and visual notes.
-            </p>
-            <Link className="text-link" to="/photography">Open Gallery</Link>
-          </div>
-        </div>
-      </section>
-
-      <section id="store" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>Beat Store</h2>
-        <div style={gridStyle}>
-          <div className="surface-card" style={cardStyle}>
-            <h3 className="card-title">Beat Store</h3>
-            <p style={{ ...mutedTextStyle, marginBottom: '18px' }}>
-              Browse beats and production-ready instrumentals through the embedded BeatStars store.
-            </p>
-            <Link className="text-link" to="/beats">Go to Beat Store</Link>
-          </div>
-        </div>
-      </section>
-
-      <ReverbShopSection />
-
-      <section id="contact" className="surface-panel" style={sectionStyle}>
-        <h2 style={sectionHeadingStyle}>Contact</h2>
-        <p style={{ ...mutedTextStyle, maxWidth: '680px', margin: '0 auto 20px' }}>
-          Reach out about recording sessions, private lessons, live work, production support, or custom music.
-        </p>
-        <a className="text-link" href="mailto:luke@lukemarkham.com">Email Me</a>
-      </section>
     </div>
   )
 }
@@ -857,14 +936,10 @@ function PhotographyPage() {
 
   return (
     <div style={{ ...pageShellStyle, maxWidth: '1280px' }}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(30px, 4vw, 44px)' }}>
-        <div style={metaStyle}>Extras</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' }}>Photography</h1>
-        <p style={introStyle}>
-          Some of my favorite personal shots from outside the music world.
-        </p>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Photography</h1>
 
         {photographyShots.length > 0 ? (
           <div className="photo-grid">
@@ -1106,6 +1181,11 @@ function getDefaultMetronomeProbabilities() {
   }, {})
 }
 
+// A saved tempo range: two tempos, low to high.
+function isTempoRange(value) {
+  return value.length === 2 && value.every((tempo) => Number.isFinite(tempo) && tempo >= 30 && tempo <= 300) && value[0] <= value[1]
+}
+
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value))
 }
@@ -1122,22 +1202,10 @@ function buildYouTubePlaylistEmbedUrl(playlistId) {
   return `https://www.youtube.com/embed?listType=playlist&list=${playlistId}&rel=0`
 }
 
-function getBestThumbnail(thumbnails) {
-  if (!thumbnails) return ''
-  return (
-    thumbnails.maxres?.url ||
-    thumbnails.standard?.url ||
-    thumbnails.high?.url ||
-    thumbnails.medium?.url ||
-    thumbnails.default?.url ||
-    ''
-  )
-}
-
 function TempoGuessrPage() {
-  const [minBpm, setMinBpm] = useState(60)
-  const [maxBpm, setMaxBpm] = useState(140)
-  const [bars, setBars] = useState(2)
+  const [minBpm, setMinBpm] = useSetting('tempo-guessr', 'minBpm', 60)
+  const [maxBpm, setMaxBpm] = useSetting('tempo-guessr', 'maxBpm', 140)
+  const [bars, setBars] = useSetting('tempo-guessr', 'bars', 2)
   const [targetBpm, setTargetBpm] = useState(null)
   const [guess, setGuess] = useState('')
   const [roundActive, setRoundActive] = useState(false)
@@ -1253,13 +1321,12 @@ function TempoGuessrPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Tempo Guessr</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Tempo Guessr</h1>
 
-        <PracticeTimer />
+        <PracticeTimer tool="tempo-guessr" busy={roundActive} />
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '18px', marginBottom: '24px' }}>
           <div className="control-card">
@@ -1432,16 +1499,73 @@ function formatSessionTime(totalSeconds) {
   return `${minutes}:${String(seconds).padStart(2, '0')}`
 }
 
+const EMPTY_JOURNAL_DRAFT = { satisfaction: null, focus: null, frustration: null, notes: '' }
+
+// The journal part of the session's end, for someone logged in: 1-5 for
+// satisfaction, focus and frustration (pressing the chosen number again
+// clears it) and notes, all optional (src/lib/practiceJournal.js).
+function SessionNotes({ draft, onChange }) {
+  return (
+    <div className="session-notes">
+      <span className="control-label">Session Notes</span>
+      {JOURNAL_RATINGS.map(({ name, label }) => (
+        <div className="session-notes-rating" key={name}>
+          <span className="session-notes-rating-label" id={`session-notes-${name}`}>{label}</span>
+          <div className="session-notes-scale" role="radiogroup" aria-labelledby={`session-notes-${name}`}>
+            {[1, 2, 3, 4, 5].map((value) => (
+              <button
+                key={value}
+                className="secondary-button"
+                type="button"
+                role="radio"
+                aria-checked={draft[name] === value}
+                onClick={() => onChange((current) => ({ ...current, [name]: current[name] === value ? null : value }))}
+              >
+                {value}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <textarea
+        className="control-input sticking-feedback-note session-notes-text"
+        rows="3"
+        maxLength="4000"
+        placeholder="How did it go?"
+        aria-label="Session notes"
+        value={draft.notes}
+        onChange={(event) => {
+          const notes = event.target.value
+          onChange((current) => ({ ...current, notes }))
+        }}
+      />
+    </div>
+  )
+}
+
 // Every practice tool carries a session timer. This is the standalone one, for
 // tools with no transport of their own; the metronome and the sticking
 // generator run theirs off their Start button instead. It keeps time against
 // the wall clock, so a throttled background tab still ends on time.
 // Shown by every session timer when it runs out: the session is done, or
-// carry on for 5 or 10 more minutes, or a number of your own. With
-// `categories`, it also asks what the session counts as.
-function SessionCompleteDialog({ open, onAddMinutes, onClose, categories, category, onCategoryChange }) {
+// carry on for 5 or 10 more minutes, a number of your own, or (with
+// `onKeepGoing`) with no limit until the player stops it. With
+// `categories`, it also asks what the session counts as, and for a category
+// with `parts`, which kind of it.
+function SessionCompleteDialog({ open, tool, onAddMinutes, onKeepGoing, onClose, categories, category, onCategoryChange }) {
   const dialogRef = useRef(null)
   const [customMinutes, setCustomMinutes] = useState('')
+  const person = usePracticePin()
+  const [journal, setJournal] = useState(EMPTY_JOURNAL_DRAFT)
+  const hasJournal = Boolean(journal.notes.trim()) || JOURNAL_RATINGS.some(({ name }) => journal[name] !== null)
+
+  // However the dialog is left, anything written goes in the journal.
+  function saveJournal() {
+    if (!person || !hasJournal) return
+    const ratings = Object.fromEntries(JOURNAL_RATINGS.map(({ name }) => [name, journal[name]]))
+    saveJournalEntry({ tool: categories ? category : tool, ratings, notes: journal.notes })
+    setJournal(EMPTY_JOURNAL_DRAFT)
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -1453,6 +1577,7 @@ function SessionCompleteDialog({ open, onAddMinutes, onClose, categories, catego
     const whole = clampWholeNumber(Number(minutes), 0, 240)
     if (whole < 1) return
     setCustomMinutes('')
+    saveJournal()
     onAddMinutes(whole)
   }
 
@@ -1462,6 +1587,7 @@ function SessionCompleteDialog({ open, onAddMinutes, onClose, categories, catego
       className="sticking-feedback session-complete"
       onCancel={(event) => {
         event.preventDefault()
+        saveJournal()
         onClose()
       }}
     >
@@ -1473,29 +1599,51 @@ function SessionCompleteDialog({ open, onAddMinutes, onClose, categories, catego
         }}
       >
         <h2 className="session-complete-title">Session complete</h2>
-        {categories && (
-          <>
-            <span className="control-label">Count it as</span>
-            <div className="session-complete-category" role="radiogroup" aria-label="Count it as">
-              {categories.map((option) => (
+        {categories && (() => {
+          const chosen = categories.find((option) => option.tool === category || option.parts?.some((part) => part.tool === category))
+          const choices = (options, label, keepPart) => (
+            <div className="session-complete-category" role="radiogroup" aria-label={label}>
+              {options.map((option) => (
                 <button
                   key={option.tool}
                   className="secondary-button"
                   type="button"
                   role="radio"
-                  aria-checked={option.tool === category}
-                  onClick={() => onCategoryChange(option.tool)}
+                  aria-checked={keepPart ? option === chosen : option.tool === category}
+                  onClick={() => {
+                    if (!(keepPart && option === chosen)) onCategoryChange(option.tool)
+                  }}
                 >
                   {option.label}
                 </button>
               ))}
             </div>
-          </>
-        )}
+          )
+          return (
+            <>
+              <span className="control-label">Count it as</span>
+              {choices(categories, 'Count it as', true)}
+              {chosen?.parts && choices(chosen.parts, `${chosen.label} practice`, false)}
+            </>
+          )
+        })()}
         <span className="control-label">Keep going?</span>
         <div className="session-complete-options">
           <button className="secondary-button" type="button" onClick={() => add(5)}>+5 min</button>
           <button className="secondary-button" type="button" onClick={() => add(10)}>+10 min</button>
+          {onKeepGoing ? (
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                setCustomMinutes('')
+                saveJournal()
+                onKeepGoing()
+              }}
+            >
+              Until I stop
+            </button>
+          ) : null}
         </div>
         <div className="session-complete-custom">
           <input
@@ -1511,25 +1659,46 @@ function SessionCompleteDialog({ open, onAddMinutes, onClose, categories, catego
           />
           <button className="secondary-button" type="submit" disabled={!(Number(customMinutes) >= 1)}>Add</button>
         </div>
+        {person ? <SessionNotes draft={journal} onChange={setJournal} /> : null}
         <div className="sticking-feedback-actions">
-          <button className="primary-button" type="button" onClick={onClose}>Done</button>
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => {
+              saveJournal()
+              onClose()
+            }}
+          >
+            {hasJournal ? 'Save & Done' : 'Done'}
+          </button>
         </div>
       </form>
     </dialog>
   )
 }
 
-function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
-  const [minutesDraft, setMinutesDraft] = useState(String(defaultMinutes))
+// `busy` is true while an exercise is under way (a question asked and not yet
+// answered). Time running out then doesn't cut it off: the timer reads
+// "Finishing" and the session ends once the exercise does.
+const DEFAULT_SESSION_MINUTES = 15
+
+function PracticeTimer({ tool, onComplete, busy = false, defaultMinutes = DEFAULT_SESSION_MINUTES }) {
+  const [minutesDraft, setMinutesDraft] = useSetting(tool, 'sessionMinutes', String(defaultMinutes))
   const [status, setStatus] = useState('idle')
   const [remaining, setRemaining] = useState(null)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
+  // After "Until I stop" the clock counts up from the session's end until
+  // Finish is pressed.
+  const [isOpenEnded, setIsOpenEnded] = useState(false)
+  const [overtime, setOvertime] = useState(0)
+  useScreenWakeLock(status === 'running' || status === 'finishing')
   const endsAtRef = useRef(null)
+  const openSinceRef = useRef(null)
   const pausedMsRef = useRef(null)
   const tickRef = useRef(null)
   const audioContextRef = useRef(null)
-  const wakeLockRef = useRef(null)
   const onCompleteRef = useRef(onComplete)
+  const busyRef = useRef(busy)
 
   useEffect(() => {
     onCompleteRef.current = onComplete
@@ -1538,29 +1707,14 @@ function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
   useEffect(() => {
     return () => {
       window.clearInterval(tickRef.current)
-      wakeLockRef.current?.release().catch(() => {})
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         audioContextRef.current.close()
       }
     }
   }, [])
 
-  async function holdWakeLock() {
-    try {
-      wakeLockRef.current = await navigator.wakeLock?.request('screen')
-    } catch {
-      wakeLockRef.current = null
-    }
-  }
-
-  function releaseWakeLock() {
-    wakeLockRef.current?.release().catch(() => {})
-    wakeLockRef.current = null
-  }
-
   function halt() {
     window.clearInterval(tickRef.current)
-    releaseWakeLock()
   }
 
   function finish() {
@@ -1572,6 +1726,10 @@ function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
     setIsCompleteOpen(true)
   }
 
+  useEffect(() => {
+    busyRef.current = busy
+  }, [busy])
+
   function run(durationMs) {
     endsAtRef.current = Date.now() + durationMs
     setStatus('running')
@@ -1579,13 +1737,37 @@ function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
     window.clearInterval(tickRef.current)
     tickRef.current = window.setInterval(() => {
       const leftMs = endsAtRef.current - Date.now()
-      if (leftMs <= 0) {
+      // Past time with an exercise still going, it keeps checking until the
+      // exercise is done.
+      if (leftMs <= 0 && busyRef.current) {
+        setStatus('finishing')
+        setRemaining(0)
+      } else if (leftMs <= 0) {
         finish()
       } else {
         setRemaining(Math.ceil(leftMs / 1000))
       }
     }, 250)
-    holdWakeLock()
+  }
+
+  function runOpen(alreadyMs) {
+    openSinceRef.current = Date.now() - alreadyMs
+    setStatus('running')
+    setOvertime(Math.floor(alreadyMs / 1000))
+    window.clearInterval(tickRef.current)
+    tickRef.current = window.setInterval(() => {
+      setOvertime(Math.floor((Date.now() - openSinceRef.current) / 1000))
+    }, 250)
+  }
+
+  // Finish on an open-ended session ends it there and then, without the
+  // dialog: the player chose to stop.
+  function finishOpen() {
+    halt()
+    setIsOpenEnded(false)
+    setStatus('done')
+    setRemaining(0)
+    onCompleteRef.current?.()
   }
 
   function start() {
@@ -1602,13 +1784,14 @@ function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
   }
 
   function pause() {
-    pausedMsRef.current = endsAtRef.current - Date.now()
+    pausedMsRef.current = isOpenEnded ? Date.now() - openSinceRef.current : endsAtRef.current - Date.now()
     halt()
     setStatus('paused')
   }
 
   function reset() {
     halt()
+    setIsOpenEnded(false)
     setStatus('idle')
     setRemaining(null)
   }
@@ -1637,29 +1820,47 @@ function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
       ) : (
         <>
           <div className="practice-timer-clock" aria-live="polite">
-            {status === 'done' ? 'Session complete' : formatSessionTime(remaining)}
+            {status === 'done'
+              ? 'Session complete'
+              : status === 'finishing'
+                ? 'Finishing'
+                : isOpenEnded ? formatOvertime(overtime) : formatSessionTime(remaining)}
           </div>
           <div className="practice-timer-row">
             {status === 'running' ? (
               <button className="secondary-button" type="button" onClick={pause}>Pause</button>
             ) : null}
             {status === 'paused' ? (
-              <button className="secondary-button" type="button" onClick={() => run(pausedMsRef.current)}>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() => (isOpenEnded ? runOpen(pausedMsRef.current) : run(pausedMsRef.current))}
+              >
                 Resume
               </button>
             ) : null}
-            <button className="secondary-button" type="button" onClick={reset}>
-              {status === 'done' ? 'New Session' : 'Reset'}
-            </button>
+            {isOpenEnded ? (
+              <button className="secondary-button" type="button" onClick={finishOpen}>Finish</button>
+            ) : (
+              <button className="secondary-button" type="button" onClick={reset}>
+                {status === 'done' ? 'New Session' : 'Reset'}
+              </button>
+            )}
           </div>
         </>
       )}
       <SessionCompleteDialog
         open={isCompleteOpen}
+        tool={tool}
         onClose={() => setIsCompleteOpen(false)}
         onAddMinutes={(minutes) => {
           setIsCompleteOpen(false)
           run(minutes * 60 * 1000)
+        }}
+        onKeepGoing={() => {
+          setIsCompleteOpen(false)
+          setIsOpenEnded(true)
+          runOpen(0)
         }}
       />
     </div>
@@ -1667,20 +1868,25 @@ function PracticeTimer({ onComplete, defaultMinutes = 10 }) {
 }
 
 function MetronomePage() {
-  const [tempo, setTempo] = useState(120)
-  const [tempoDraft, setTempoDraft] = useState('120')
-  const [beatsPerMeasure, setBeatsPerMeasure] = useState(4)
-  const [downbeatProbability, setDownbeatProbability] = useState(100)
-  const [silentBarProbability, setSilentBarProbability] = useState(0)
-  const [probabilities, setProbabilities] = useState(() => getDefaultMetronomeProbabilities())
-  const [isPatternLocked, setIsPatternLocked] = useState(false)
-  const [sessionMinutes, setSessionMinutes] = useState(0)
+  const [tempo, setTempo] = useSetting('metronome', 'tempo', 120)
+  const [tempoDraft, setTempoDraft] = useState(() => String(tempo))
+  const [beatsPerMeasure, setBeatsPerMeasure] = useSetting('metronome', 'beatsPerMeasure', 4)
+  const [downbeatProbability, setDownbeatProbability] = useSetting('metronome', 'downbeatProbability', 100)
+  const [silentBarProbability, setSilentBarProbability] = useSetting('metronome', 'silentBarProbability', 0)
+  const [probabilities, setProbabilities] = useSetting('metronome', 'probabilities', getDefaultMetronomeProbabilities)
+  const [isPatternLocked, setIsPatternLocked] = useSetting('metronome', 'isPatternLocked', false)
+  const [sessionMinutes, setSessionMinutes] = useSetting('metronome', 'sessionMinutes', DEFAULT_SESSION_MINUTES)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
   const [remainingSessionSeconds, setRemainingSessionSeconds] = useState(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [category, setCategory] = useState('metronome')
-  const holdsPractice = isPlaying ? remainingSessionSeconds !== null : isCompleteOpen
-  usePracticeLog('metronome', isPlaying, { hold: holdsPractice })
+  // After "Until I stop": the click carries on and the time counts up until
+  // Finish, which asks what it counts as like a timed end does.
+  const [overtimeSeconds, setOvertimeSeconds] = useState(null)
+  const isOpenEnded = overtimeSeconds !== null
+  const holdsPractice = isPlaying ? remainingSessionSeconds !== null || isOpenEnded : isCompleteOpen
+  usePracticeLog('metronome', isPlaying, { hold: holdsPractice, background: true })
+  useScreenWakeLock(isPlaying)
   const [activeTick, setActiveTick] = useState(null)
   const audioContextRef = useRef(null)
   const schedulerRef = useRef(null)
@@ -1835,7 +2041,7 @@ function MetronomePage() {
     }
   }
 
-  async function startMetronome(minutes = sessionMinutes) {
+  async function startMetronome(minutes = sessionMinutes, { openEnded = false } = {}) {
     if (isPlaying) return
 
     const ctx = await getAudioContext()
@@ -1862,6 +2068,9 @@ function MetronomePage() {
       sessionTimeoutRef.current = window.setTimeout(() => {
         stopMetronome({ playCompletion: true })
       }, sessionDurationMs)
+    } else if (openEnded) {
+      setRemainingSessionSeconds(null)
+      sessionCountdownRef.current = startWallClockCountUp(setOvertimeSeconds)
     } else {
       setRemainingSessionSeconds(null)
     }
@@ -1887,17 +2096,19 @@ function MetronomePage() {
     visualTimeoutsRef.current = []
     setActiveTick(null)
     setRemainingSessionSeconds(null)
+    setOvertimeSeconds(null)
     setIsPlaying(false)
 
     if (options.playCompletion && audioContextRef.current) {
       playSessionCompleteSound(audioContextRef.current)
       setIsCompleteOpen(true)
     }
+    if (options.finish) setIsCompleteOpen(true)
   }
 
   function toggleMetronome() {
     if (isPlaying) {
-      stopMetronome()
+      stopMetronome({ finish: isOpenEnded })
     } else {
       startMetronome()
     }
@@ -1947,12 +2158,10 @@ function MetronomePage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <div style={metaStyle}>Practice Tools</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Metronome</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Metronome</h1>
 
         <div className="metronome-transport surface-card">
           <div className="metronome-tempo">
@@ -1989,12 +2198,14 @@ function MetronomePage() {
               disabled={isPlaying}
             />
             <span className="metronome-bpm">
-              {remainingSessionSeconds === null ? 'Min' : formatSessionTime(remainingSessionSeconds)}
+              {isOpenEnded
+                ? formatOvertime(overtimeSeconds)
+                : remainingSessionSeconds === null ? 'Min' : formatSessionTime(remainingSessionSeconds)}
             </span>
           </div>
 
           <button className="primary-button" type="button" onClick={toggleMetronome}>
-            {isPlaying ? 'Stop' : 'Start'}
+            {isOpenEnded ? 'Finish' : isPlaying ? 'Stop' : 'Start'}
           </button>
         </div>
 
@@ -2141,6 +2352,10 @@ function MetronomePage() {
           setIsCompleteOpen(false)
           startMetronome(minutes)
         }}
+        onKeepGoing={() => {
+          setIsCompleteOpen(false)
+          startMetronome(0, { openEnded: true })
+        }}
         categories={METRONOME_CATEGORIES}
         category={category}
         onCategoryChange={setCategory}
@@ -2163,6 +2378,7 @@ const PRACTICE_EVERY_CYCLE = -1
 
 const PRACTICE_TEMPO_LIMITS = { min: 40, max: 240 }
 const FILL_DEFAULT_TEMPO_RANGE = [90, 150]
+const RUDIMENTS_DEFAULT_TEMPO_RANGE = [60, 120]
 const PRACTICE_CHIME_SECONDS = 0.7
 const PRACTICE_REVEAL_MS = 1500
 
@@ -2219,6 +2435,30 @@ const SET_UP_FEEDBACK_TAGS = [
   'Fill too long',
   'Hit in an odd place',
   'Band sound off the beat',
+  'Too easy',
+  'Too hard',
+]
+
+const EAR_TRAINER_FEEDBACK_TAGS = [
+  'Graded wrong',
+  "Chord doesn't sound like its name",
+  'Voicing unclear',
+  'Bass line off',
+  'Instrument sounds bad',
+  'Chords buried in the mix',
+  'Too fast',
+  'Too easy',
+  'Too hard',
+]
+
+const CHORD_PROGRESSION_FEEDBACK_TAGS = [
+  'Wrong chord in the progression',
+  'Chord symbol spelled wrong',
+  'Right voicing not accepted',
+  'Wrong voicing accepted',
+  'Hint named the wrong chord',
+  'Progression name off',
+  'Piano sounds off',
   'Too easy',
   'Too hard',
 ]
@@ -2297,8 +2537,14 @@ async function flushFeedbackOutbox(tool) {
 }
 
 function sendFeedback(tool, entry) {
-  writeStoredList(outboxKey(tool), [...readStoredList(outboxKey(tool)), { ...entry, queuedAt: Date.now() }])
+  writeStoredList(outboxKey(tool), [...readStoredList(outboxKey(tool)), { ...entry, pin: readPracticePin()?.pin, queuedAt: Date.now() }])
   flushFeedbackOutbox(tool)
+}
+
+// Only Luke votes (the endpoint checks his PIN too), so the vote buttons show
+// only while his practice PIN is entered.
+function useCanVote() {
+  return usePracticePin()?.name === 'Luke Markham'
 }
 
 function rememberDownvote(tool, key) {
@@ -2373,11 +2619,14 @@ function PracticeSession({
   click = true,
   onRunningChange,
 }) {
-  const [sessionMinutes, setSessionMinutes] = useState(10)
+  const [sessionMinutes, setSessionMinutes] = useSetting(practiceTool, 'sessionMinutes', DEFAULT_SESSION_MINUTES)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
-  const [rotationSeconds, setRotationSeconds] = useState(defaultRotation)
+  const [rotationSeconds, setRotationSeconds] = useSetting(practiceTool, 'rotationSeconds', defaultRotation,
+    (value) => rotationOptions.some((option) => option.seconds === value))
   const [isPlaying, setIsPlaying] = useState(false)
-  usePracticeLog(practiceTool, isPlaying)
+  const [isPaused, setIsPaused] = useState(false)
+  usePracticeLog(practiceTool, isPlaying && !isPaused, { background: true })
+  useScreenWakeLock(isPlaying)
   const [activeBeat, setActiveBeat] = useState(null)
   const [banner, setBanner] = useState(null)
   const [clock, setClock] = useState({ session: null, nextFill: null })
@@ -2385,7 +2634,6 @@ function PracticeSession({
   const schedulerRef = useRef(null)
   const clockRef = useRef(null)
   const visualTimeoutsRef = useRef([])
-  const wakeLockRef = useRef(null)
   const runRef = useRef(null)
   const tempoRef = useRef(tempo)
   const onNewFillRef = useRef(onNewItem)
@@ -2434,7 +2682,6 @@ function PracticeSession({
       window.clearInterval(schedulerRef.current)
       window.clearInterval(clockRef.current)
       visualTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId))
-      wakeLockRef.current?.release().catch(() => {})
       if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
         audioContextRef.current.close()
       }
@@ -2547,6 +2794,7 @@ function PracticeSession({
     setClock({
       session: run.sessionEndsAt === null ? null : Math.max(0, Math.ceil(run.sessionEndsAt - now)),
       finishing: run.sessionEndsAt !== null && now >= run.sessionEndsAt,
+      overtime: run.openSince === null ? null : Math.max(0, Math.floor(now - run.openSince)),
       nextFill: run.nextFillAt === null ? null : Math.max(0, Math.ceil(run.nextFillAt - now)),
     })
   }
@@ -2559,7 +2807,9 @@ function PracticeSession({
     clockRef.current = window.setInterval(() => updateClock(ctx), 200)
   }
 
-  async function start(minutes = sessionMinutes) {
+  // `openEnded` is "Until I stop" on the session's end: no limit, and the
+  // readout counts the extra time up from there.
+  async function start(minutes = sessionMinutes, { openEnded = false } = {}) {
     const ctx = await getAudioContext()
     const startsAt = ctx.currentTime + 0.08
     const sessionSeconds = clampWholeNumber(minutes, 0, 240) * 60
@@ -2568,6 +2818,7 @@ function PracticeSession({
       nextBeatTime: startsAt,
       beatIndex: 0,
       rotationSeconds,
+      openSince: openEnded ? ctx.currentTime : null,
       sessionEndsAt: sessionSeconds > 0 ? startsAt + sessionSeconds : null,
       finishAt: null,
       nextFillAt: null,
@@ -2576,13 +2827,6 @@ function PracticeSession({
     setIsPlaying(true)
     runFrom(ctx)
     onRunningChangeRef.current?.(true)
-
-    // Keep the screen awake for the session; the fill is no use on a dark screen.
-    try {
-      wakeLockRef.current = await navigator.wakeLock?.request('screen')
-    } catch {
-      wakeLockRef.current = null
-    }
   }
 
   // Holds the click and the session clock where they are. Anything already
@@ -2597,13 +2841,17 @@ function PracticeSession({
     clearVisualTimeouts()
     run.paused = {
       sessionLeft: run.sessionEndsAt === null ? null : Math.max(0, run.sessionEndsAt - ctx.currentTime),
+      overtime: run.openSince === null ? null : ctx.currentTime - run.openSince,
     }
     run.finishAt = null
     setActiveBeat(null)
     setBanner('Paused')
+    setIsPaused(true)
   }
 
-  function resume({ newFill = false } = {}) {
+  // `newFill` asks the session for the new item; `fresh` means the page has
+  // already put one up. Either way it gets the reveal and a fresh count-off.
+  function resume({ newFill = false, fresh = false } = {}) {
     const run = runRef.current
     const ctx = audioContextRef.current
     if (!run || !run.paused) {
@@ -2612,19 +2860,21 @@ function PracticeSession({
     }
 
     const now = ctx.currentTime
-    const startsAt = now + (newFill ? PRACTICE_REVEAL_MS / 1000 : 0) + 0.3
-    if (newFill) {
+    const startsAt = now + (newFill || fresh ? PRACTICE_REVEAL_MS / 1000 : 0) + 0.3
+    if (newFill || fresh) {
       setBanner(`New ${itemName}`)
-      onNewFillRef.current()
+      if (newFill) onNewFillRef.current()
     } else {
       setBanner(null)
     }
 
     run.sessionEndsAt = run.paused.sessionLeft === null ? null : now + run.paused.sessionLeft
+    run.openSince = run.paused.overtime === null ? null : now - run.paused.overtime
     run.nextBeatTime = startsAt
     run.beatIndex = 0
     run.nextFillAt = null
     run.paused = null
+    setIsPaused(false)
     runFrom(ctx)
   }
 
@@ -2632,12 +2882,11 @@ function PracticeSession({
     window.clearInterval(schedulerRef.current)
     window.clearInterval(clockRef.current)
     clearVisualTimeouts()
-    wakeLockRef.current?.release().catch(() => {})
-    wakeLockRef.current = null
     runRef.current = null
+    setIsPaused(false)
     setActiveBeat(null)
     setBanner(null)
-    setClock({ session: null, nextFill: null })
+    setClock({ session: null, nextFill: null, overtime: null })
     setIsPlaying(false)
     onRunningChangeRef.current?.(false)
 
@@ -2655,10 +2904,25 @@ function PracticeSession({
     start(minutes)
   }
 
+  function keepGoing() {
+    setIsCompleteOpen(false)
+    onNewFillRef.current()
+    start(0, { openEnded: true })
+  }
+
+  // A new item put up by hand mid-session: everything queued is dropped and
+  // the new one starts from its top after a fresh count-off, never from
+  // wherever the old one had got to. Does nothing when no session is running.
+  function restart() {
+    if (!runRef.current) return
+    pause()
+    resume({ fresh: true })
+  }
+
   // The page drives pause and resume around a downvote.
   useEffect(() => {
     if (!controlRef) return undefined
-    controlRef.current = { pause, resume }
+    controlRef.current = { pause, resume, restart }
     return () => {
       controlRef.current = null
     }
@@ -2703,7 +2967,7 @@ function PracticeSession({
         </div>
 
         <button className="primary-button" type="button" onClick={() => (isPlaying ? stop() : start())}>
-          {isPlaying ? 'Stop' : 'Start Session'}
+          {isPlaying ? (clock.overtime != null ? 'Finish' : 'Stop') : 'Start Session'}
         </button>
       </div>
 
@@ -2729,7 +2993,9 @@ function PracticeSession({
             <span className="stat-label">Session</span>
             {clock.finishing
               ? 'Finishing'
-              : clock.session !== null
+              : clock.overtime != null
+                ? formatOvertime(clock.overtime)
+                : clock.session !== null
                 ? formatSessionTime(clock.session)
                 : sessionMinutes > 0 ? formatSessionTime(sessionMinutes * 60) : 'Open'}
           </span>
@@ -2743,7 +3009,13 @@ function PracticeSession({
           </span>
         </div>
       </div>
-      <SessionCompleteDialog open={isCompleteOpen} onClose={() => setIsCompleteOpen(false)} onAddMinutes={addMinutes} />
+      <SessionCompleteDialog
+        open={isCompleteOpen}
+        tool={practiceTool}
+        onClose={() => setIsCompleteOpen(false)}
+        onAddMinutes={addMinutes}
+        onKeepGoing={keepGoing}
+      />
     </div>
   )
 }
@@ -2932,10 +3204,10 @@ function ThumbIcon({ down = false }) {
 }
 
 function FillGeneratorPage() {
-  const [rateId, setRateId] = useState('sixteenth')
-  const [resolutionId, setResolutionId] = useState('kick')
-  const [beats, setBeats] = useState(2)
-  const [tempoRange, setTempoRange] = useState(FILL_DEFAULT_TEMPO_RANGE)
+  const [rateId, setRateId] = useSetting('fill', 'rateId', 'sixteenth', (id) => FILL_RATES.some((item) => item.id === id))
+  const [resolutionId, setResolutionId] = useSetting('fill', 'resolutionId', 'kick', (id) => FILL_RESOLUTIONS.some((item) => item.id === id))
+  const [beats, setBeats] = useSetting('fill', 'beats', 2, (value) => Number.isInteger(value) && value >= 1 && value <= 4)
+  const [tempoRange, setTempoRange] = useSetting('fill', 'tempoRange', FILL_DEFAULT_TEMPO_RANGE, isTempoRange)
   const rate = FILL_RATES.find((item) => item.id === rateId)
   const resolution = FILL_RESOLUTIONS.find((item) => item.id === resolutionId)
   const downvotedRef = useDownvotes('fill', (entry) => `${entry.strokes}>${entry.resolution}`)
@@ -2947,6 +3219,7 @@ function FillGeneratorPage() {
   const [reveal, setReveal] = useState(null)
   const [upvoted, setUpvoted] = useState(null)
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
+  const canVote = useCanVote()
   const revealTimerRef = useRef(null)
   const sessionControlRef = useRef(null)
   const { cells } = fill
@@ -3092,12 +3365,10 @@ function FillGeneratorPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <div style={metaStyle}>Practice Tools</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Fill Generator</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Fill Generator</h1>
 
         <div className="sticking-toolbar">
           <div className="control-card">
@@ -3179,26 +3450,30 @@ function FillGeneratorPage() {
           />
 
           <div className="sticking-board-actions">
-            <button
-              className={`sticking-vote${upvoted === fill ? ' is-active' : ''}`}
-              type="button"
-              disabled={reveal !== null || upvoted === fill}
-              onClick={upvote}
-              aria-label={upvoted === fill ? 'Liked' : 'Thumbs up'}
-              title={upvoted === fill ? 'Liked' : 'Thumbs up'}
-            >
-              <ThumbIcon />
-            </button>
-            <button
-              className="sticking-vote"
-              type="button"
-              disabled={reveal !== null}
-              onClick={downvote}
-              aria-label="Thumbs down"
-              title="Thumbs down"
-            >
-              <ThumbIcon down />
-            </button>
+            {canVote ? (
+              <>
+                <button
+                  className={`sticking-vote${upvoted === fill ? ' is-active' : ''}`}
+                  type="button"
+                  disabled={reveal !== null || upvoted === fill}
+                  onClick={upvote}
+                  aria-label={upvoted === fill ? 'Liked' : 'Thumbs up'}
+                  title={upvoted === fill ? 'Liked' : 'Thumbs up'}
+                >
+                  <ThumbIcon />
+                </button>
+                <button
+                  className="sticking-vote"
+                  type="button"
+                  disabled={reveal !== null}
+                  onClick={downvote}
+                  aria-label="Thumbs down"
+                  title="Thumbs down"
+                >
+                  <ThumbIcon down />
+                </button>
+              </>
+            ) : null}
             <button className="primary-button" type="button" onClick={() => generateByHand()}>
               Generate Fill
             </button>
@@ -3293,22 +3568,27 @@ function countLabel(slot, slotsPerBeat) {
   return COUNT_SYLLABLES[slotsPerBeat][offset]
 }
 
+// Now and then a true PAS rudiment instead of a chained sticking. The choice
+// is made first, so the recent-history check can't crowd the few rudiments out.
 function getRandomHandSticking(length, rateId, downvoted) {
-  const strokesOf = (cells) => cells.map((cell) => cell.pattern).join('')
-  return drawFresh('sticking', () => drawHandSticking(length), {
+  const strokesOf = (cells) => cells.flatMap((cell) => cell.strokes).join('')
+  const isRudiment = Math.random() < RUDIMENT_CHANCE && rudimentsFor(rateId, length).length > 0
+  const draw = isRudiment ? () => drawRudiment(rateId, length) : () => drawHandSticking(length)
+  return drawFresh('sticking', draw, {
     idOf: (cells) => `${rateId}:${strokesOf(cells)}`,
     downvoteKeyOf: strokesOf,
     downvoted,
   })
 }
 
-// Hands only: a short cycle of rudiment cells, repeated to fill a bar and
-// looped. The Fill Generator covers hands and kick together.
+// Hands only: a short cycle of rudiment cells (or now and then one true PAS
+// rudiment), repeated to fill a bar and looped. Flams and drags are written
+// lR and llR. The Fill Generator covers hands and kick together.
 function StickingGeneratorPage() {
-  const [rateId, setRateId] = useState('sixteenth')
-  const [beats, setBeats] = useState(2)
-  const [accents, setAccents] = useState(true)
-  const [tempoRange, setTempoRange] = useState(FILL_DEFAULT_TEMPO_RANGE)
+  const [rateId, setRateId] = useSetting('sticking', 'rateId', 'sixteenth', (id) => HAND_RATES.some((item) => item.id === id))
+  const [beats, setBeats] = useSetting('sticking', 'beats', 2, (value) => HAND_CYCLE_BEATS.includes(value))
+  const [accents, setAccents] = useSetting('sticking', 'accents', true)
+  const [tempoRange, setTempoRange] = useSetting('sticking', 'tempoRange', FILL_DEFAULT_TEMPO_RANGE, isTempoRange)
   const rate = HAND_RATES.find((item) => item.id === rateId)
   const downvotedRef = useDownvotes('sticking', (entry) => entry.strokes)
   const [pattern, setPattern] = useState(() => ({
@@ -3319,10 +3599,12 @@ function StickingGeneratorPage() {
   const [reveal, setReveal] = useState(null)
   const [upvoted, setUpvoted] = useState(null)
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
+  const canVote = useCanVote()
   const revealTimerRef = useRef(null)
   const sessionControlRef = useRef(null)
   const { cells } = pattern
   const strokes = useMemo(() => cells.flatMap((cell) => cell.strokes), [cells])
+  const rudiment = cells.length === 1 && cells[0].number ? cells[0] : null
 
   useEffect(() => {
     rememberInHistory('sticking', `${rateId}:${strokes.join('')}`)
@@ -3330,12 +3612,12 @@ function StickingGeneratorPage() {
 
   useEffect(() => () => window.clearInterval(revealTimerRef.current), [])
 
-  // The cycle repeated to fill the bar, accents on the first stroke of each
-  // cell.
+  // The cycle repeated to fill the bar, accents where each cell has them (the
+  // first stroke of a chained cell, or where PAS marks them).
   const notation = useMemo(() => {
-    const cellStarts = new Set()
+    const accented = new Set()
     cells.reduce((start, cell) => {
-      cellStarts.add(start)
+      cell.accents.forEach((index) => accented.add(start + index))
       return start + cell.strokes.length
     }, 0)
 
@@ -3345,8 +3627,11 @@ function StickingGeneratorPage() {
     for (let slot = 0; slot < slotsPerBar; slot += 1) {
       const index = slot % strokes.length
       const isScrambling = reveal !== null && index >= reveal.settled
-      hits[slot] = { keys: [DRUM_KEYS.snare], accent: accents && !isScrambling && cellStarts.has(index) }
-      labels.push({ slot, row: 0, text: isScrambling ? reveal.noise[index] : strokes[index], color: isScrambling ? 'var(--text-muted)' : undefined })
+      const hand = strokeHand(strokes[index])
+      if (!isScrambling && !hand) continue
+      const grace = isScrambling ? '' : strokeGrace(strokes[index])
+      hits[slot] = { keys: [DRUM_KEYS.snare], accent: accents && !isScrambling && accented.has(index), grace: grace.length }
+      labels.push({ slot, row: 0, text: isScrambling ? reveal.noise[index] : hand, grace, color: isScrambling ? 'var(--text-muted)' : undefined })
       labels.push({ slot, row: 1, text: countLabel(slot, rate.notesPerBeat) })
     }
     return { voices: [{ stem: 1, hits }], labels }
@@ -3409,6 +3694,7 @@ function StickingGeneratorPage() {
       accents,
       tempo: pattern.tempo,
       cells: cells.map((cell) => cell.pattern),
+      ...(rudiment && { rudiment: rudiment.number }),
     }
   }
 
@@ -3444,12 +3730,10 @@ function StickingGeneratorPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <div style={metaStyle}>Practice Tools · Drums</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Sticking Generator</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Sticking Generator</h1>
 
         <div className="sticking-toolbar">
           <div className="control-card">
@@ -3526,8 +3810,13 @@ function StickingGeneratorPage() {
         />
 
         <div className="sticking-board surface-card">
+          {rudiment ? (
+            <div className={`fill-source-badge${reveal ? ' is-hidden' : ''}`} title={`PAS International Drum Rudiment No. ${rudiment.number}`}>
+              True Rudiment · {rudiment.name}
+            </div>
+          ) : null}
           <GrooveNotation
-            label={`Sticking: ${strokes.join(' ')}, repeated through the bar`}
+            label={`${rudiment ? `${rudiment.name}: ` : 'Sticking: '}${strokes.join(' ')}, repeated through the bar`}
             fallback={strokes.join(' ')}
             slotsPerBeat={rate.notesPerBeat}
             bars={1}
@@ -3537,26 +3826,30 @@ function StickingGeneratorPage() {
           />
 
           <div className="sticking-board-actions">
-            <button
-              className={`sticking-vote${upvoted === pattern ? ' is-active' : ''}`}
-              type="button"
-              disabled={reveal !== null || upvoted === pattern}
-              onClick={upvote}
-              aria-label={upvoted === pattern ? 'Liked' : 'Thumbs up'}
-              title={upvoted === pattern ? 'Liked' : 'Thumbs up'}
-            >
-              <ThumbIcon />
-            </button>
-            <button
-              className="sticking-vote"
-              type="button"
-              disabled={reveal !== null}
-              onClick={downvote}
-              aria-label="Thumbs down"
-              title="Thumbs down"
-            >
-              <ThumbIcon down />
-            </button>
+            {canVote ? (
+              <>
+                <button
+                  className={`sticking-vote${upvoted === pattern ? ' is-active' : ''}`}
+                  type="button"
+                  disabled={reveal !== null || upvoted === pattern}
+                  onClick={upvote}
+                  aria-label={upvoted === pattern ? 'Liked' : 'Thumbs up'}
+                  title={upvoted === pattern ? 'Liked' : 'Thumbs up'}
+                >
+                  <ThumbIcon />
+                </button>
+                <button
+                  className="sticking-vote"
+                  type="button"
+                  disabled={reveal !== null}
+                  onClick={downvote}
+                  aria-label="Thumbs down"
+                  title="Thumbs down"
+                >
+                  <ThumbIcon down />
+                </button>
+              </>
+            ) : null}
             <button className="primary-button" type="button" onClick={() => generateByHand()}>
               Generate Sticking
             </button>
@@ -3564,12 +3857,12 @@ function StickingGeneratorPage() {
         </div>
 
         <div className={`surface-card sticking-built-from${reveal ? ' is-hidden' : ''}`} style={cardStyle}>
-          <div className="stat-label">Built From</div>
+          <div className="stat-label">{rudiment ? 'True Rudiment' : 'Built From'}</div>
           <ol className="sticking-cells">
             {cells.map((cell, index) => (
               <li key={index}>
-                <span className="sticking-line">{cell.pattern}</span>
-                <span className="sticking-cell-name">{cell.name}</span>
+                <span className="sticking-line">{cell.display}</span>
+                <span className="sticking-cell-name">{cell.number ? `PAS No. ${cell.number}, ${cell.name}` : cell.name}</span>
               </li>
             ))}
           </ol>
@@ -3577,7 +3870,7 @@ function StickingGeneratorPage() {
 
         <GeneratorFeedbackDialog
           open={isFeedbackOpen}
-          summary={cells.map((cell) => cell.pattern).join(' ')}
+          summary={rudiment ? `${rudiment.name}: ${rudiment.display}` : cells.map((cell) => cell.display).join(' · ')}
           tags={STICKING_FEEDBACK_TAGS}
           submitLabel="Log & New Sticking"
           onSubmit={submitDownvote}
@@ -3628,9 +3921,176 @@ function exerciseNotation(exercise) {
   return { voices: [{ stem: 1, hits: up }, { stem: -1, hits: down }], labels }
 }
 
+function RudimentNotation({ rudiment }) {
+  const hostRef = useRef(null)
+  const [vexflow, setVexflow] = useState(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    loadVexFlow()
+      .then((module) => {
+        if (!cancelled) setVexflow(module)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!vexflow || !host) return
+    const style = getComputedStyle(host)
+    renderRudiment(host, vexflow, {
+      groups: rudiment.groups,
+      bothLeads: rudiment.bothLeads,
+      parse: parseGroup,
+      colors: { ink: style.getPropertyValue('--text').trim() },
+      font: style.fontFamily,
+    })
+  }, [vexflow, rudiment])
+
+  if (failed) return <div className="sticking-line fill-notation-fallback">{rudiment.name}</div>
+  return <div ref={hostRef} className="rudiment-notation" role="img" aria-label={`${rudiment.name}, PAS No. ${rudiment.number}`} />
+}
+
+// Numbers still on the PAS list, in case a saved pool ever holds anything else.
+function isRudimentPool(value) {
+  return Array.isArray(value) && value.length > 0 && value.every((number) => RUDIMENT_NUMBERS.includes(number))
+}
+
+// The practice "question" is one PAS rudiment at a tempo from the range, drawn
+// from the person's pool: all 40 until they log in and choose their own.
+function RudimentsPage() {
+  const person = usePracticePin()
+  const [pool, setPool] = useSetting('rudiments', 'pool', RUDIMENT_NUMBERS, isRudimentPool)
+  const [tempoRange, setTempoRange] = useSetting('rudiments', 'tempoRange', RUDIMENTS_DEFAULT_TEMPO_RANGE, isTempoRange)
+  const [question, setQuestion] = useState(() => ({
+    rudiment: pickRudiment(pool, null),
+    tempo: randomInt(...tempoRange),
+  }))
+  const [manualCount, setManualCount] = useState(0)
+  const [isChoosing, setIsChoosing] = useState(false)
+  const activePool = person ? pool : RUDIMENT_NUMBERS
+  const { rudiment } = question
+
+  function next(fromPool = activePool) {
+    setQuestion({ rudiment: pickRudiment(fromPool, rudiment.number), tempo: randomInt(...tempoRange) })
+  }
+
+  function nextByHand() {
+    next()
+    setManualCount((count) => count + 1)
+  }
+
+  function updateTempoRange(nextRange) {
+    setTempoRange(nextRange)
+    setQuestion((current) => ({ ...current, tempo: clamp(current.tempo, nextRange[0], nextRange[1]) }))
+  }
+
+  // The pool can't be emptied, so there's always a rudiment to draw.
+  function changePool(nextPool) {
+    if (nextPool.length === 0) return
+    setPool(nextPool)
+    if (!nextPool.includes(rudiment.number)) next(nextPool)
+  }
+
+  function toggle(number) {
+    changePool(pool.includes(number) ? pool.filter((item) => item !== number) : [...pool, number])
+  }
+
+  function setFamily(family, included) {
+    const numbers = RUDIMENTS.filter((item) => item.family === family).map((item) => item.number)
+    const others = pool.filter((number) => !numbers.includes(number))
+    changePool(included ? [...others, ...numbers] : others)
+  }
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+
+      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Rudiments</h1>
+
+        <div className="sticking-toolbar rudiment-toolbar">
+          <div className="control-card">
+            <label className="control-label" htmlFor="rudiment-tempo-range">Tempo Range</label>
+            <div className="range-value">{tempoRange[0]}–{tempoRange[1]} BPM</div>
+            <TempoRangeSlider id="rudiment-tempo-range" value={tempoRange} onChange={updateTempoRange} />
+          </div>
+
+          <div className="control-card">
+            <span className="control-label">Your Rudiments</span>
+            <div className="range-value">{activePool.length} of {RUDIMENTS.length}</div>
+            {person ? (
+              <button className="secondary-button" type="button" aria-expanded={isChoosing} onClick={() => setIsChoosing((value) => !value)}>
+                {isChoosing ? 'Done' : 'Choose Rudiments'}
+              </button>
+            ) : (
+              <p className="rudiment-login-note">Log in to choose your own.</p>
+            )}
+          </div>
+        </div>
+
+        {person && isChoosing ? (
+          <div className="surface-card rudiment-picker" style={{ ...cardStyle, marginBottom: '18px' }}>
+            {RUDIMENT_FAMILIES.map((family) => {
+              const members = RUDIMENTS.filter((item) => item.family === family)
+              return (
+                <div className="rudiment-family" key={family}>
+                  <div className="rudiment-family-header">
+                    <span className="control-label">{family}</span>
+                    <button className="text-link rudiment-family-action" type="button" onClick={() => setFamily(family, true)}>All</button>
+                    <button className="text-link rudiment-family-action" type="button" onClick={() => setFamily(family, false)}>None</button>
+                  </div>
+                  <div className="sticking-chips">
+                    {members.map((item) => (
+                      <button
+                        key={item.number}
+                        type="button"
+                        className={`ear-level-chip${pool.includes(item.number) ? ' is-active' : ''}`}
+                        aria-pressed={pool.includes(item.number)}
+                        onClick={() => toggle(item.number)}
+                      >
+                        {item.number}. {item.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+
+        <PracticeSession
+          itemName="rudiment"
+          practiceTool="rudiments"
+          tempo={question.tempo}
+          onNewItem={() => next()}
+          manualFillCount={manualCount}
+        />
+
+        <div className="sticking-board surface-card">
+          <h2 className="card-title rudiment-title">{rudiment.number}. {rudiment.name}</h2>
+          <div className="range-value">{question.tempo} BPM</div>
+          <RudimentNotation rudiment={rudiment} />
+          <div className="sticking-board-actions">
+            <button className="primary-button" type="button" onClick={nextByHand}>
+              Next Rudiment
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}
+
 function IndependencePage() {
-  const [feel, setFeel] = useState(null)
-  const [tempoRange, setTempoRange] = useState(INDEPENDENCE_DEFAULT_TEMPO_RANGE)
+  const [feel, setFeel] = useSetting('independence', 'feel', null, (id) => INDEPENDENCE_FEELS.some((item) => item.id === id))
+  const [tempoRange, setTempoRange] = useSetting('independence', 'tempoRange', INDEPENDENCE_DEFAULT_TEMPO_RANGE, isTempoRange)
   const downvotedRef = useDownvotes('independence', (entry) => entry.key)
   const [exercise, setExercise] = useState(() => ({
     ...getRandomExercise(null, new Set(readStoredList(downvotesKey('independence')))),
@@ -3639,11 +4099,9 @@ function IndependencePage() {
   const [manualCount, setManualCount] = useState(0)
   const [upvoted, setUpvoted] = useState(null)
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
+  const canVote = useCanVote()
   const sessionControlRef = useRef(null)
   const notation = useMemo(() => exerciseNotation(exercise), [exercise])
-  const newTempo = exercise.newTempoRatio
-    ? Math.round((exercise.tempo * exercise.newTempoRatio[0]) / exercise.newTempoRatio[1])
-    : null
 
   useEffect(() => {
     rememberInHistory('independence', exercise.key)
@@ -3699,12 +4157,10 @@ function IndependencePage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <div style={metaStyle}>Practice Tools · Drums</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Independence</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Independence</h1>
 
         <div className="sticking-toolbar independence-toolbar">
           <div className="control-card">
@@ -3760,43 +4216,27 @@ function IndependencePage() {
           </div>
 
           <div className="sticking-board-actions">
-            <button
-              className={`sticking-vote${upvoted === exercise ? ' is-active' : ''}`}
-              type="button"
-              disabled={upvoted === exercise}
-              onClick={upvote}
-              aria-label={upvoted === exercise ? 'Liked' : 'Thumbs up'}
-              title={upvoted === exercise ? 'Liked' : 'Thumbs up'}
-            >
-              <ThumbIcon />
-            </button>
-            <button className="sticking-vote" type="button" onClick={downvote} aria-label="Thumbs down" title="Thumbs down">
-              <ThumbIcon down />
-            </button>
+            {canVote ? (
+              <>
+                <button
+                  className={`sticking-vote${upvoted === exercise ? ' is-active' : ''}`}
+                  type="button"
+                  disabled={upvoted === exercise}
+                  onClick={upvote}
+                  aria-label={upvoted === exercise ? 'Liked' : 'Thumbs up'}
+                  title={upvoted === exercise ? 'Liked' : 'Thumbs up'}
+                >
+                  <ThumbIcon />
+                </button>
+                <button className="sticking-vote" type="button" onClick={downvote} aria-label="Thumbs down" title="Thumbs down">
+                  <ThumbIcon down />
+                </button>
+              </>
+            ) : null}
             <button className="primary-button" type="button" onClick={() => generateByHand()}>
               New Exercise
             </button>
           </div>
-        </div>
-
-        <div className="surface-card independence-notes" style={cardStyle}>
-          <div className="stat-label">How To Play It</div>
-          <p style={mutedTextStyle}>{exercise.idea}</p>
-          {exercise.bars > 1 ? (
-            <p style={mutedTextStyle}>Comes back around after {exercise.bars} bars; a new exercise waits for the end of the cycle.</p>
-          ) : null}
-          {newTempo ? (
-            <p style={mutedTextStyle}>At {exercise.tempo} BPM, the new tempo is about {newTempo} BPM.</p>
-          ) : null}
-          <ul className="independence-parts">
-            {exercise.parts.map((item) => (
-              <li key={item.limb}>
-                <span className="independence-limb">{limbName(item.limb)}</span>
-                <span className="independence-part-instrument">{item.instrument}</span>
-                <span className="sticking-cell-name">{item.text}</span>
-              </li>
-            ))}
-          </ul>
         </div>
 
         <GeneratorFeedbackDialog
@@ -4024,14 +4464,14 @@ const SET_UP_CUE_OPTIONS = [
 ]
 
 function SightReadingPage() {
-  const [feel, setFeel] = useState('all')
-  const [bars, setBars] = useState(32)
-  const [fillBeats, setFillBeats] = useState(null)
-  const [cues, setCues] = useState(true)
-  const [repeats, setRepeats] = useState(true)
-  const [tempoRange, setTempoRange] = useState(SET_UP_DEFAULT_TEMPO_RANGE)
-  const [band, setBand] = useState('full')
-  const [click, setClick] = useState(true)
+  const [feel, setFeel] = useSetting('sight-reading', 'feel', 'all', (id) => id === 'all' || SET_UP_FEELS.some((item) => item.id === id))
+  const [bars, setBars] = useSetting('sight-reading', 'bars', 32, (value) => SET_UP_LENGTHS.includes(value))
+  const [fillBeats, setFillBeats] = useSetting('sight-reading', 'fillBeats', null, (value) => value === null || SET_UP_FILL_LENGTHS.some((item) => item.beats === value))
+  const [cues, setCues] = useSetting('sight-reading', 'cues', true)
+  const [repeats, setRepeats] = useSetting('sight-reading', 'repeats', true)
+  const [tempoRange, setTempoRange] = useSetting('sight-reading', 'tempoRange', SET_UP_DEFAULT_TEMPO_RANGE, isTempoRange)
+  const [band, setBand] = useSetting('sight-reading', 'band', 'full', (id) => SET_UP_BAND_OPTIONS.some((item) => item.id === id))
+  const [click, setClick] = useSetting('sight-reading', 'click', true)
   const bandBusRef = useRef(null)
   const boardRef = useRef(null)
   const followRef = useRef(null)
@@ -4049,6 +4489,7 @@ function SightReadingPage() {
   const [manualCount, setManualCount] = useState(0)
   const [upvoted, setUpvoted] = useState(null)
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
+  const canVote = useCanVote()
   const sessionControlRef = useRef(null)
   const feelLabel = SET_UP_FEELS.find((item) => item.id === phrase.feel).label
 
@@ -4085,9 +4526,12 @@ function SightReadingPage() {
     setUpvoted(null)
   }
 
+  // A piece picked by hand mid-session always starts from the top: the
+  // session stops and counts the new piece in.
   function generateByHand(next) {
     generate(next)
     setManualCount((count) => count + 1)
+    sessionControlRef.current?.restart()
   }
 
   function updateTempoRange(nextRange) {
@@ -4197,12 +4641,10 @@ function SightReadingPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <div style={metaStyle}>Practice Tools · Drums</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Sight Reading</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Sight Reading</h1>
 
         <div className="sticking-toolbar">
           <div className="control-card">
@@ -4304,47 +4746,27 @@ function SightReadingPage() {
           />
 
           <div className="sticking-board-actions">
-            <button
-              className={`sticking-vote${upvoted === phrase ? ' is-active' : ''}`}
-              type="button"
-              disabled={upvoted === phrase}
-              onClick={upvote}
-              aria-label={upvoted === phrase ? 'Liked' : 'Thumbs up'}
-              title={upvoted === phrase ? 'Liked' : 'Thumbs up'}
-            >
-              <ThumbIcon />
-            </button>
-            <button className="sticking-vote" type="button" onClick={downvote} aria-label="Thumbs down" title="Thumbs down">
-              <ThumbIcon down />
-            </button>
+            {canVote ? (
+              <>
+                <button
+                  className={`sticking-vote${upvoted === phrase ? ' is-active' : ''}`}
+                  type="button"
+                  disabled={upvoted === phrase}
+                  onClick={upvote}
+                  aria-label={upvoted === phrase ? 'Liked' : 'Thumbs up'}
+                  title={upvoted === phrase ? 'Liked' : 'Thumbs up'}
+                >
+                  <ThumbIcon />
+                </button>
+                <button className="sticking-vote" type="button" onClick={downvote} aria-label="Thumbs down" title="Thumbs down">
+                  <ThumbIcon down />
+                </button>
+              </>
+            ) : null}
             <button className="primary-button" type="button" onClick={() => generateByHand()}>
               New Phrase
             </button>
           </div>
-        </div>
-
-        <div className="surface-card" style={cardStyle}>
-          <div className="stat-label">How To Play It</div>
-          <ol className="set-ups-list">
-            {phrase.descriptions.map((description, index) => (
-              <li key={index} style={mutedTextStyle}>{description}</li>
-            ))}
-          </ol>
-          <p style={mutedTextStyle}>
-            Slashes with stems inside a fill bracket are band hits in the middle of the fill: catch them and
-            keep filling. A roof-top accent (^) is short and punched; an accent (&gt;) is held for its full length; a line
-            (tenuto) is held for a full quarter; a dot is short and light. The figures outside the brackets are rhythm cues: catch them on the snare, or just
-            read them while you keep time.
-          </p>
-          <p style={mutedTextStyle}>
-            The words over the staff are the directions a real chart gives. "2 feel" means the bass plays half
-            notes, so keep it light until it says "Walk" or "In 4".
-            "To ride", "To hi-hats", "Cross stick", "Cáscara" and "To bell" tell you what to play time on, and "Time"
-            brings the groove back after a solo. A "SOLO" bracket is yours: when trading, the band lays out
-            completely for your turn; around figures, the band plays only the written hits. At an end repeat (the
-            thick barline with dots and wings) go back to the start repeat; "3x" or "4x" over it says how many
-            times through in all.
-          </p>
         </div>
 
         <GeneratorFeedbackDialog
@@ -4363,11 +4785,10 @@ function SightReadingPage() {
 function BeatsPage() {
   return (
     <div style={{ ...pageShellStyle, maxWidth: '1320px' }}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' }}>Beat Store</h1>
-        <p style={introStyle}>Stream, browse, and purchase beats from Luke's BeatStars store.</p>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Beat Store</h1>
 
         <div className="embed-shell">
           <iframe
@@ -4384,101 +4805,41 @@ function BeatsPage() {
 }
 
 function VideoPage() {
-  const [videos, setVideos] = useState([])
-  const [status, setStatus] = useState(YOUTUBE_API_KEY ? 'loading' : 'fallback')
-  const [errorMessage, setErrorMessage] = useState('')
+  const [videos, setVideos] = useState(null)
+  const [status, setStatus] = useState('loading')
 
   useEffect(() => {
-    if (!YOUTUBE_API_KEY) {
-      return
-    }
+    document.title = 'Video · Luke Markham'
+    let cancelled = false
 
-    const controller = new AbortController()
-
-    async function loadPlaylistVideos() {
-      try {
-        setStatus('loading')
-        setErrorMessage('')
-
-        const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems')
-        url.searchParams.set('part', 'snippet,contentDetails')
-        url.searchParams.set('maxResults', '24')
-        url.searchParams.set('playlistId', YOUTUBE_PLAYLIST_ID)
-        url.searchParams.set('key', YOUTUBE_API_KEY)
-
-        const response = await fetch(url, { signal: controller.signal })
-        if (!response.ok) {
-          throw new Error(`YouTube API request failed with status ${response.status}.`)
-        }
-
-        const data = await response.json()
-        const playlistVideos = (data.items || [])
-          .map((item) => {
-            const snippet = item.snippet || {}
-            const resourceVideoId = snippet.resourceId?.videoId
-            const contentVideoId = item.contentDetails?.videoId
-            const videoId = resourceVideoId || contentVideoId
-
-            if (!videoId) {
-              return null
-            }
-
-            return {
-              id: item.id,
-              videoId,
-              title: snippet.title || 'Untitled video',
-              description: snippet.description || '',
-              thumbnail: getBestThumbnail(snippet.thumbnails),
-            }
-          })
-          .filter(Boolean)
-
-        if (playlistVideos.length === 0) {
-          throw new Error('No playlist videos were returned.')
-        }
-
-        setVideos(playlistVideos)
+    fetch('/.netlify/functions/youtube-playlist')
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(response.status))))
+      .then((data) => {
+        if (cancelled) return
+        setVideos(data.videos)
         setStatus('ready')
-      } catch (error) {
-        if (error.name === 'AbortError') {
-          return
-        }
-
-        setStatus('fallback')
-        setErrorMessage(error.message)
-      }
-    }
-
-    loadPlaylistVideos()
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('fallback')
+      })
 
     return () => {
-      controller.abort()
+      cancelled = true
     }
   }, [])
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(30px, 4vw, 44px)' }}>
-        <div style={metaStyle}>Content</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' }}>Video</h1>
-        <p style={introStyle}>
-          Watch recent performances, playthroughs, studio clips, and other video work.
-        </p>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Video</h1>
 
         {status === 'ready' ? (
           <div className="video-portfolio">
-            <div className="video-portfolio-header">
-              <h2 style={{ ...sectionHeadingStyle, marginBottom: '6px' }}>Playlist Grid</h2>
-              <p style={mutedTextStyle}>
-                {videos.length} videos from Luke's featured YouTube playlist.
-              </p>
-            </div>
-
             <div className="video-grid">
               {videos.map((video) => (
-                <article key={video.id} className="video-grid-card">
+                <article key={video.videoId} className="video-grid-card">
                   <a
                     href={`https://www.youtube.com/watch?v=${video.videoId}&list=${YOUTUBE_PLAYLIST_ID}`}
                     target="_blank"
@@ -4486,42 +4847,31 @@ function VideoPage() {
                     className="video-grid-link"
                   >
                     <div className="video-grid-media">
-                      <img className="video-thumb" src={video.thumbnail} alt="" />
+                      <img className="video-thumb" src={`https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg`} alt="" loading="lazy" />
                       <span className="video-play-badge">Watch</span>
                     </div>
                     <div className="video-card-copy">
                       <span className="video-card-title">{video.title}</span>
-                      {video.description ? (
-                        <span className="video-card-description">{video.description}</span>
-                      ) : null}
                     </div>
                   </a>
                 </article>
               ))}
             </div>
           </div>
-        ) : (
-          <div className="surface-card" style={cardStyle}>
-            <h2 style={{ ...sectionHeadingStyle, marginBottom: '10px' }}>Playlist Embed</h2>
-            <p style={{ ...mutedTextStyle, marginBottom: '18px' }}>
-              {status === 'loading'
-                ? 'Loading videos from YouTube.'
-                : 'Watch the featured YouTube playlist below.'}
-            </p>
-            {errorMessage ? <p className="video-note">{errorMessage}</p> : null}
+        ) : null}
 
-            <div className="embed-shell">
-              <iframe
-                src={buildYouTubePlaylistEmbedUrl(YOUTUBE_PLAYLIST_ID)}
-                title="YouTube playlist"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                referrerPolicy="strict-origin-when-cross-origin"
-                allowFullScreen
-                className="video-frame"
-              ></iframe>
-            </div>
+        {status === 'fallback' ? (
+          <div className="embed-shell">
+            <iframe
+              src={buildYouTubePlaylistEmbedUrl(YOUTUBE_PLAYLIST_ID)}
+              title="YouTube playlist"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+              className="video-frame"
+            ></iframe>
           </div>
-        )}
+        ) : null}
       </section>
     </div>
   )
@@ -4530,32 +4880,21 @@ function VideoPage() {
 function AudioPage() {
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(30px, 4vw, 44px)' }}>
-        <div style={metaStyle}>Content</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' }}>Audio</h1>
-        <p style={introStyle}>
-          Listen to selected productions, drum work, beats, and releases.
-        </p>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Audio</h1>
 
-        <div className="surface-card" style={cardStyle}>
-          <h2 style={{ ...sectionHeadingStyle, marginBottom: '10px' }}>Featured Playlist</h2>
-          <p style={{ ...mutedTextStyle, marginBottom: '18px' }}>
-            A curated Spotify playlist featuring selected audio work.
-          </p>
-
-          <div className="embed-shell">
-            <iframe
-              title="Spotify playlist"
-              src={`https://open.spotify.com/embed/playlist/${SPOTIFY_PLAYLIST_ID}?utm_source=generator&theme=0`}
-              width="100%"
-              height="720"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              className="audio-frame"
-            ></iframe>
-          </div>
+        <div className="embed-shell">
+          <iframe
+            title="Spotify playlist"
+            src={`https://open.spotify.com/embed/playlist/${SPOTIFY_PLAYLIST_ID}?utm_source=generator&theme=0`}
+            width="100%"
+            height="720"
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+            className="audio-frame"
+          ></iframe>
         </div>
       </section>
     </div>
@@ -4645,7 +4984,7 @@ function ConfettiBurst({ trigger }) {
   return <canvas ref={canvasRef} className="ear-confetti" aria-hidden="true" />
 }
 
-const EAR_TRAINER_DEFAULT_LEVELS = { core: true, intermediate: true, advanced: false }
+const EAR_TRAINER_DEFAULT_LEVELS = { core: true, intermediate: true, advanced: true }
 
 // Settled once at load rather than during a render, so nothing has to reach for
 // the browser while React is deciding what the page looks like.
@@ -4661,8 +5000,29 @@ function beatsPerChordFor(progression) {
 
 // A little tempo drift stops the ear from anchoring on one groove. It lives out
 // here with the other rolls of the dice, away from anything React renders.
-function driftTempo(tempo) {
-  return Math.round(Number(tempo) * (0.9 + Math.random() * 0.28))
+// Each question gets its own tempo from the chosen range.
+function randomTempo(min, max) {
+  const low = Math.min(min, max)
+  return low + Math.floor(Math.random() * (Math.abs(max - min) + 1))
+}
+
+// The question as it sounded, for feedback: enough to rebuild it when the
+// feedback is reviewed (format in netlify/lib/practiceFeedback.mjs).
+function questionKey(question) {
+  const chords = question.chords
+    .map((chord) => [chord.numeral, chord.root, chord.quality, chord.secondary].filter((part) => part !== undefined).join('.'))
+    .join(',')
+  return [
+    question.progression.id,
+    question.key.pc,
+    chords,
+    question.blanks.join(','),
+    `${question.instrumentId}/${question.bassId}/${question.pattern}`,
+  ].join('|')
+}
+
+function formatAnswerSeconds(seconds) {
+  return seconds < 60 ? `${seconds.toFixed(1)}s` : `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`
 }
 
 function describeChordResult(item) {
@@ -4696,19 +5056,20 @@ function ChordCard({ className, onPlay, children }) {
 
 function EarTrainerPage() {
   usePracticeLog('ear-training', useRecentActivity())
-  const [levels, setLevels] = useState(EAR_TRAINER_DEFAULT_LEVELS)
-  const [tempo, setTempo] = useState(78)
-  const [varySounds, setVarySounds] = useState(true)
-  const [instrumentId, setInstrumentId] = useState(CHORD_INSTRUMENTS[0].id)
-  const [useRandomKey, setUseRandomKey] = useState(true)
-  const [playReference, setPlayReference] = useState(true)
-  const [loopPlayback, setLoopPlayback] = useState(true)
-  const [drums, setDrums] = useState(true)
-  const [showKey, setShowKey] = useState(true)
-  const [showRoman, setShowRoman] = useState(true)
+  const [levels, setLevels] = useSetting('ear-training', 'levels', EAR_TRAINER_DEFAULT_LEVELS)
+  const [minTempo, setMinTempo] = useSetting('ear-training', 'minTempo', 75)
+  const [maxTempo, setMaxTempo] = useSetting('ear-training', 'maxTempo', 100)
+  const [varySounds, setVarySounds] = useSetting('ear-training', 'varySounds', true)
+  const [instrumentId, setInstrumentId] = useSetting('ear-training', 'instrumentId', CHORD_INSTRUMENTS[0].id, (id) => CHORD_INSTRUMENTS.some((item) => item.id === id))
+  const [useRandomKey, setUseRandomKey] = useSetting('ear-training', 'useRandomKey', true)
+  const [playReference, setPlayReference] = useSetting('ear-training', 'playReference', true)
+  const [loopPlayback, setLoopPlayback] = useSetting('ear-training', 'loopPlayback', true)
+  const [drums, setDrums] = useSetting('ear-training', 'drums', true)
+  const [showKey, setShowKey] = useSetting('ear-training', 'showKey', true)
+  const [showRoman, setShowRoman] = useSetting('ear-training', 'showRoman', true)
   // Hard mode leaves nothing on the page: the key centre sounds, the changes go
   // round, and every chord in them is a blank to be named.
-  const [hardMode, setHardMode] = useState(false)
+  const [hardMode, setHardMode] = useSetting('ear-training', 'hardMode', true)
   const [question, setQuestion] = useState(null)
   // A draft per blank, kept against the chord's place in the progression. One
   // blank or all of them is only a difference in how many keys this has, so the
@@ -4730,6 +5091,16 @@ function EarTrainerPage() {
   const [streak, setStreak] = useState(0)
   const [bestStreak, setBestStreak] = useState(0)
   const [sessionPoints, setSessionPoints] = useState(0)
+  // How long the last answer took, from the first sound of the chord asked
+  // about (all of them, in hard mode) to Check.
+  const [answerSeconds, setAnswerSeconds] = useState(null)
+  // What this person misses comes up more, what they name quickly less.
+  const answerStats = useAnswerStats('ear-training')
+  const answerTimer = useAnswerTimer()
+  // Votes on the question once its answer is up, like the drum generators'.
+  const [upvoted, setUpvoted] = useState(null)
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
+  const canVote = useCanVote()
   const [midi, setMidi] = useState({ status: MIDI_SUPPORTED ? 'idle' : 'unsupported', devices: [], error: null })
   // What is under the fingers now, what the notes played add up to, and which
   // chord on the chart they were played at — the readings on offer belong to
@@ -4925,6 +5296,7 @@ function EarTrainerPage() {
     if (paused) {
       await engine.ctx.resume()
       setPaused(false)
+      answerTimer.resume()
       if (!frameRef.current) frameRef.current = window.requestAnimationFrame(trackHighlight)
       armRepeat()
       return
@@ -4934,6 +5306,7 @@ function EarTrainerPage() {
     playTimeoutRef.current = null
     frameRef.current = null
     await engine.ctx.suspend()
+    answerTimer.pause()
     setPaused(true)
   }
 
@@ -5019,9 +5392,15 @@ function EarTrainerPage() {
   async function startQuestion() {
     if (pool.length === 0) return
 
-    // Never ask the same progression twice in a row unless it is the only one left.
+    // Never ask the same progression twice in a row unless it is the only one
+    // left. Which one comes up leans on this person's record with each.
     const candidates = pool.filter((item) => !question || item.id !== question.progression.id)
-    const progression = pickRandom(candidates.length > 0 ? candidates : pool)
+    const record = answerStats.items
+    const typicalProgression = typicalAnswerTime(record, 'p:')
+    const progression = pickByWeight(
+      candidates.length > 0 ? candidates : pool,
+      (item) => answerWeight(record[`p:${item.id}`], typicalProgression),
+    )
     // Spelling and the printed label both depend on whether the progression is
     // major or minor, so the key is resolved against the progression's tonic.
     const key = keyForMode(useRandomKey ? pickRandom(KEYS) : KEYS[0], progression.tonic)
@@ -5032,7 +5411,7 @@ function EarTrainerPage() {
     // the same Rhodes can come back under a different rhythm section.
     const bassId = varySounds ? pickRandom(chordInstrument.bass) : chordInstrument.bass[0]
     const pattern = varySounds ? pickRandom(PATTERNS).id : 'block'
-    const questionTempo = varySounds ? driftTempo(tempo) : Number(tempo)
+    const questionTempo = randomTempo(minTempo, maxTempo)
     const beatsPerChord = beatsPerChordFor(progression)
     // With every chord hidden the tonic is the only way into the key, so hard
     // mode sounds it whether or not the toggle asked for it.
@@ -5048,7 +5427,9 @@ function EarTrainerPage() {
       key,
       blanks: hardMode
         ? chords.map((_, index) => index)
-        : [randomInt(0, chords.length - 1)],
+        : [pickByWeight(chords.map((_, index) => index), (index) => (
+          answerWeight(record[`c:${progression.id}:${index}`], typicalAnswerTime(record, 'c:'))
+        ))],
       instrumentId: chordInstrument.id,
       bassId,
       pattern,
@@ -5086,8 +5467,32 @@ function EarTrainerPage() {
     setSelected(next.blanks[0])
     setResults(null)
     setRevealed(false)
+    setAnswerSeconds(null)
     await playQuestion(next)
+    // The clock starts when the chord asked about first sounds, so a long
+    // progression or the tonic reference doesn't count against the answer.
+    const engine = engineRef.current
+    const firstPass = passesRef.current[0]
+    const slot = next.arrangement.timeline.find((item) => item.index === next.blanks[0])
+    answerTimer.start(engine && firstPass && slot
+      ? (firstPass.startTime + slot.start - engine.ctx.currentTime) * 1000
+      : 0)
     if (answerInputRef.current) answerInputRef.current.focus()
+  }
+
+  // Each blank is a chord of that progression answered right or wrong, and
+  // the question as a whole counts for the progression: right only when every
+  // blank was. Only a one-blank question times its chord.
+  function recordAnswers(graded, seconds) {
+    const id = question.progression.id
+    answerStats.record([
+      ...graded.map((item) => ({
+        item: `c:${id}:${item.index}`,
+        correct: item.status === 'correct',
+        seconds: graded.length === 1 ? seconds : null,
+      })),
+      { item: `p:${id}`, correct: graded.every((item) => item.status === 'correct'), seconds },
+    ])
   }
 
   function submitAnswer() {
@@ -5102,6 +5507,9 @@ function EarTrainerPage() {
     }))
     stopPlayback()
     setResults(graded)
+    const seconds = answerTimer.stop()
+    setAnswerSeconds(seconds)
+    recordAnswers(graded, seconds)
 
     const points = graded.reduce((sum, item) => sum + item.points, 0)
     const exact = graded.filter((item) => item.exact).length
@@ -5136,6 +5544,7 @@ function EarTrainerPage() {
           chord: showKey ? chordSymbol(chord, question.key) : romanLabel(chord),
           keyLabel: question.key.label,
           points: item.points,
+          seconds: graded.length === 1 ? seconds : null,
         }
       }),
       ...previous,
@@ -5155,6 +5564,26 @@ function EarTrainerPage() {
       : undefined
     if (next === undefined) submitAnswer()
     else setSelected(next)
+  }
+
+  function describeQuestion() {
+    return {
+      key: questionKey(question),
+      tempo: question.tempo,
+      ...(results && {
+        answers: results.map((item) => ({ index: item.index, typed: item.typed ?? null, status: item.status, points: item.points })),
+      }),
+    }
+  }
+
+  function upvote() {
+    sendFeedback('ear-training', { vote: 'up', ...describeQuestion() })
+    setUpvoted(question)
+  }
+
+  function submitDownvote({ tags, note }) {
+    sendFeedback('ear-training', { vote: 'down', ...describeQuestion(), tags, note })
+    setIsFeedbackOpen(false)
   }
 
   function toggleLevel(levelId) {
@@ -5204,13 +5633,22 @@ function EarTrainerPage() {
       style={{ ...pageShellStyle, maxWidth: '1340px', padding: '12px clamp(14px, 2.5vw, 30px) 16px' }}
       className="ear-shell"
     >
-      <SiteNav showHomeLink />
+      <SiteNav />
       <ConfettiBurst trigger={celebration} />
+      {question ? (
+        <GeneratorFeedbackDialog
+          open={isFeedbackOpen}
+          summary={`${question.progression.name} in ${question.key.label}: ${question.chords.map((chord) => `${romanLabel(chord)} (${chordSymbol(chord, question.key)})`).join(' – ')}`}
+          tags={EAR_TRAINER_FEEDBACK_TAGS}
+          submitLabel="Log Feedback"
+          onSubmit={submitDownvote}
+          onCancel={() => setIsFeedbackOpen(false)}
+        />
+      ) : null}
 
       <section className="surface-panel ear-panel">
         <div className="ear-topbar">
           <h1 className="ear-title">Progression Ear Trainer</h1>
-          <PracticePin />
           <div className="ear-level-chips">
             {PROGRESSION_LEVELS.map((level) => (
               <button
@@ -5231,17 +5669,32 @@ function EarTrainerPage() {
           <div className="ear-main">
             <div className="ear-toolbar">
               <div className="control-card">
-                <label className="control-label" htmlFor="ear-tempo">Tempo</label>
-                <div className="range-value">{tempo} BPM</div>
+                <label className="control-label" htmlFor="ear-tempo-min">Tempo</label>
+                <div className="range-value">
+                  {Math.min(minTempo, maxTempo) === Math.max(minTempo, maxTempo)
+                    ? minTempo
+                    : `${Math.min(minTempo, maxTempo)}–${Math.max(minTempo, maxTempo)}`} BPM
+                </div>
                 <input
-                  id="ear-tempo"
+                  id="ear-tempo-min"
                   className="range-input"
                   type="range"
                   min="50"
                   max="140"
                   step="1"
-                  value={tempo}
-                  onChange={(event) => setTempo(Number(event.target.value))}
+                  value={minTempo}
+                  aria-label="Slowest tempo"
+                  onChange={(event) => setMinTempo(Number(event.target.value))}
+                />
+                <input
+                  className="range-input"
+                  type="range"
+                  min="50"
+                  max="140"
+                  step="1"
+                  value={maxTempo}
+                  aria-label="Fastest tempo"
+                  onChange={(event) => setMaxTempo(Number(event.target.value))}
                 />
               </div>
 
@@ -5322,6 +5775,8 @@ function EarTrainerPage() {
                   stopPlayback()
                   setRevealed(true)
                   setStreak(0)
+                  answerTimer.stop()
+                  recordAnswers(question.blanks.map((index) => ({ index, status: 'revealed' })), null)
                 }}
                 disabled={!question || showAnswerKey}
               >
@@ -5341,7 +5796,7 @@ function EarTrainerPage() {
             <div className="surface-card ear-stage">
               {!question ? (
                 <p className="ear-stage-empty">
-                  Press Start. Every question picks a fresh progression, key, instrument and feel.
+                  Press Start.
                 </p>
               ) : (
                 <>
@@ -5457,6 +5912,32 @@ function EarTrainerPage() {
                       <>
                         <strong>{question.progression.name}</strong>
                         {question.progression.note ? ` — ${question.progression.note}` : ''}
+                        {answerSeconds !== null ? ` Answered in ${formatAnswerSeconds(answerSeconds)}.` : ''}
+                        <span className="ear-votes">
+                          {canVote ? (
+                            <>
+                              <button
+                                className={`sticking-vote${upvoted === question ? ' is-active' : ''}`}
+                                type="button"
+                                disabled={upvoted === question}
+                                onClick={upvote}
+                                aria-label={upvoted === question ? 'Liked' : 'Thumbs up'}
+                                title={upvoted === question ? 'Liked' : 'Thumbs up'}
+                              >
+                                <ThumbIcon />
+                              </button>
+                              <button
+                                className="sticking-vote"
+                                type="button"
+                                onClick={() => setIsFeedbackOpen(true)}
+                                aria-label="Thumbs down"
+                                title="Thumbs down"
+                              >
+                                <ThumbIcon down />
+                              </button>
+                            </>
+                          ) : null}
+                        </span>
                       </>
                     ) : (
                       manyBlanks
@@ -5578,7 +6059,7 @@ function EarTrainerPage() {
           </div>
 
           <aside className="ear-sidebar">
-            <PracticeTimer onComplete={stopPlayback} />
+            <PracticeTimer tool="ear-training" onComplete={stopPlayback} busy={Boolean(question) && !showAnswerKey} />
 
             <div className="surface-card ear-score-card">
               <span className="control-label">Session</span>
@@ -5621,6 +6102,7 @@ function EarTrainerPage() {
                     <div className="ear-history-row" key={item.id}>
                       <span className="ear-history-chord">{item.chord}</span>
                       <span className="ear-history-name">{item.name}</span>
+                      <span className="ear-history-time">{item.seconds != null ? formatAnswerSeconds(item.seconds) : ''}</span>
                       <span className={`ear-history-points is-p${item.points}`}>{item.points}</span>
                     </div>
                   ))}
@@ -5666,18 +6148,24 @@ function toggledProgressionTypes(types, id) {
 // once the last one lands the next question follows on its own.
 function ChordProgressionsPage() {
   usePracticeLog('chord-progressions', useRecentActivity())
-  const [modeId, setModeId] = useState('both')
+  const [modeId, setModeId] = useSetting('chord-progressions', 'modeId', 'both', (id) => TWO_FIVE_MODE_OPTIONS.some((item) => item.id === id))
   const modes = TWO_FIVE_MODE_OPTIONS.find((item) => item.id === modeId).modes
-  const [types, setTypes] = useState(storedProgressionTypes)
-  const [question, setQuestion] = useState(() => randomQuestion(types, ['major', 'minor'], null))
+  const [types, setTypes] = useSetting('chord-progressions', 'types', storedProgressionTypes,
+    (value) => value.length > 0 && value.every((id) => ALL_PROGRESSION_TYPES.includes(id)))
+  const [question, setQuestion] = useState(() => randomQuestion(types, modes, null))
   // The index of the chord being waited for; past the last one is solved.
   const [step, setStep] = useState(0)
   const [revealed, setRevealed] = useState(false)
   const [miss, setMiss] = useState(null)
   const [held, setHeld] = useState([])
   const [stats, setStats] = useState({ solved: 0, streak: 0, best: 0, totalSeconds: 0 })
+  const [upvoted, setUpvoted] = useState(null)
+  // The question the open feedback form is about, kept apart from the live
+  // one, which moves on by itself once solved.
+  const [feedbackOn, setFeedbackOn] = useState(null)
+  const canVote = useCanVote()
   const [midi, setMidi] = useState({ status: MIDI_SUPPORTED ? 'idle' : 'unsupported', devices: [], error: null })
-  const [soundOn, setSoundOn] = useState(() => {
+  const [soundOn, setSoundOn] = useSetting('chord-progressions', 'soundOn', () => {
     try {
       return window.localStorage.getItem(TWO_FIVE_SOUND_KEY) !== 'off'
     } catch {
@@ -5691,7 +6179,14 @@ function ChordProgressionsPage() {
   // Keys let go of while the pedal is down keep sounding until it comes up.
   const pedalRef = useRef({ down: false, sustained: new Set() })
   const nextTimeoutRef = useRef(null)
-  const askedAtRef = useRef(null)
+  // What this person misses (progressions, keys, single chords) comes up
+  // more, what they play quickly less.
+  const answerStats = useAnswerStats('chord-progressions')
+  const answerTimer = useAnswerTimer()
+  // The chords of this question that were missed (a wrong chord let go of)
+  // before being played right.
+  const missedRef = useRef(new Set())
+  const lapsRef = useRef([])
   // The MIDI callbacks are made once, on connect, so they read the question
   // as it stands now off this ref rather than the render they were made in.
   // `fresh` is the notes pressed since the last chord matched. The next chord
@@ -5700,8 +6195,10 @@ function ChordProgressionsPage() {
   const liveRef = useRef({ question, step: 0, revealed: false, matchedThisGesture: false, held: [], fresh: new Set(), soundOn, solve: () => {} })
 
   useEffect(() => {
-    askedAtRef.current = performance.now()
-  }, [question])
+    answerTimer.start()
+    missedRef.current = new Set()
+    lapsRef.current = []
+  }, [question, answerTimer])
 
   useEffect(() => {
     return () => {
@@ -5713,7 +6210,13 @@ function ChordProgressionsPage() {
 
   function ask(nextModes = modes, nextTypes = types) {
     window.clearTimeout(nextTimeoutRef.current)
-    setQuestion((current) => randomQuestion(nextTypes, nextModes, current))
+    const record = answerStats.items
+    const typicalProgression = typicalAnswerTime(record, 'p:')
+    const typicalKey = typicalAnswerTime(record, 'k:')
+    setQuestion((current) => randomQuestion(nextTypes, nextModes, current, {
+      progression: (item) => answerWeight(record[`p:${item.id}`], typicalProgression),
+      key: (pc) => answerWeight(record[`k:${pc}`], typicalKey),
+    }))
     setStep(0)
     setRevealed(false)
     setMiss(null)
@@ -5726,17 +6229,31 @@ function ChordProgressionsPage() {
     if (nextTypes.join() === types.join()) return
     setTypes(nextTypes)
     ask(modes, nextTypes)
-    try {
-      window.localStorage.setItem(PROGRESSION_TYPES_KEY, JSON.stringify(nextTypes))
-    } catch {
-      // Not remembered, still applied.
-    }
   }
 
 
 
+  // The question counts for its progression and key, right when played
+  // through without a miss or the answer shown; each chord counts on its own,
+  // timed from the chord before it.
+  function recordQuestion(solved) {
+    const { question: asked, revealed: shown, step: reached } = liveRef.current
+    const seconds = solved ? answerTimer.stop() : null
+    const clean = solved && !shown && missedRef.current.size === 0
+    const id = asked.progression.id
+    answerStats.record([
+      ...asked.chords.slice(0, solved ? asked.chords.length : reached + 1).map((_, index) => {
+        const right = index < reached && !shown && !missedRef.current.has(index)
+        return { item: `c:${id}:${index}`, correct: right, seconds: right ? lapsRef.current[index] : null }
+      }),
+      { item: `p:${id}`, correct: clean, seconds: clean ? seconds : null },
+      { item: `k:${asked.key.pc}`, correct: clean, seconds: clean ? seconds : null },
+    ])
+    return seconds
+  }
+
   function solve() {
-    const seconds = (performance.now() - askedAtRef.current) / 1000
+    const seconds = recordQuestion(true)
     const clean = !liveRef.current.revealed
     setStats((current) => {
       const streak = clean ? current.streak + 1 : 0
@@ -5744,7 +6261,7 @@ function ChordProgressionsPage() {
         solved: current.solved + 1,
         streak,
         best: Math.max(current.best, streak),
-        totalSeconds: current.totalSeconds + seconds,
+        totalSeconds: current.totalSeconds + (seconds ?? 0),
       }
     })
     const engine = engineRef.current
@@ -5752,7 +6269,10 @@ function ChordProgressionsPage() {
     nextTimeoutRef.current = window.setTimeout(() => ask(), TWO_FIVE_NEXT_DELAY_MS)
   }
 
+  // A skip with a keyboard connected is a question given up on; without one
+  // nothing was attempted.
   function skip() {
+    if (midi.status === 'ready' && question && step < question.chords.length) recordQuestion(false)
     setStats((current) => ({ ...current, streak: 0 }))
     ask()
   }
@@ -5808,6 +6328,7 @@ function ChordProgressionsPage() {
     if (usesFresh && matchesChord(heldNow, target)) {
       live.matchedThisGesture = true
       live.fresh = new Set()
+      lapsRef.current[live.step] = answerTimer.lap()
       live.step += 1
       setStep(live.step)
       setMiss(null)
@@ -5818,6 +6339,7 @@ function ChordProgressionsPage() {
     if (heldNow.length === 0) {
       if (!live.matchedThisGesture && chord.length >= MIN_NOTES) {
         const heard = recogniseChord(chord, live.question.key)
+        missedRef.current.add(live.step)
         setMiss({ role: target.role, heard: heard?.symbol ?? null })
       }
       live.matchedThisGesture = false
@@ -5844,7 +6366,8 @@ function ChordProgressionsPage() {
         onError: (error) => setMidi((previous) => ({ ...previous, error: String(error?.message ?? error) })),
       })
       midiRef.current = connection
-      askedAtRef.current = performance.now()
+      answerTimer.start()
+      lapsRef.current = []
       setMidi({ status: 'ready', devices: connection.devices, error: null })
     } catch (error) {
       setMidi({ status: 'denied', devices: [], error: String(error?.message ?? error) })
@@ -5853,11 +6376,25 @@ function ChordProgressionsPage() {
 
   function toggleSound(next) {
     setSoundOn(next)
-    try {
-      window.localStorage.setItem(TWO_FIVE_SOUND_KEY, next ? 'on' : 'off')
-    } catch {
-      // Not remembered, still applied.
+  }
+
+  function describeQuestion(asked, reached, shown) {
+    return {
+      key: [asked.progression.id, asked.key.pc, asked.chords.map((chord) => chord.symbol).join(',')].join('|'),
+      reached,
+      revealed: shown,
     }
+  }
+
+  function upvote() {
+    sendFeedback('chord-progressions', { vote: 'up', ...describeQuestion(question, step, revealed) })
+    setUpvoted(question)
+  }
+
+  function submitDownvote({ tags, note }) {
+    const { asked, reached, shown } = feedbackOn
+    sendFeedback('chord-progressions', { vote: 'down', ...describeQuestion(asked, reached, shown), tags, note })
+    setFeedbackOn(null)
   }
 
   // Declared after solve so the ref always holds this render's copy.
@@ -5871,12 +6408,20 @@ function ChordProgressionsPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
+      {feedbackOn ? (
+        <GeneratorFeedbackDialog
+          open
+          summary={`${feedbackOn.asked.progression.name} in ${feedbackOn.asked.key.label}: ${feedbackOn.asked.chords.map((chord) => `${chord.role} (${chord.symbol})`).join(' – ')}`}
+          tags={CHORD_PROGRESSION_FEEDBACK_TAGS}
+          submitLabel="Log Feedback"
+          onSubmit={submitDownvote}
+          onCancel={() => setFeedbackOn(null)}
+        />
+      ) : null}
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <div style={metaStyle}>Practice Tools · Keys</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' , marginBottom: '28px' }}>Chord Progressions</h1>
-        <PracticePin />
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Chord Progressions</h1>
 
         <div className="twofive-layout">
           <div className="twofive-main">
@@ -6007,6 +6552,29 @@ function ChordProgressionsPage() {
               </div>
 
               <div className="twofive-actions">
+                {canVote && question ? (
+                  <>
+                    <button
+                      className={`sticking-vote${upvoted === question ? ' is-active' : ''}`}
+                      type="button"
+                      disabled={upvoted === question}
+                      onClick={upvote}
+                      aria-label={upvoted === question ? 'Liked' : 'Thumbs up'}
+                      title={upvoted === question ? 'Liked' : 'Thumbs up'}
+                    >
+                      <ThumbIcon />
+                    </button>
+                    <button
+                      className="sticking-vote"
+                      type="button"
+                      onClick={() => setFeedbackOn({ asked: question, reached: step, shown: revealed })}
+                      aria-label="Thumbs down"
+                      title="Thumbs down"
+                    >
+                      <ThumbIcon down />
+                    </button>
+                  </>
+                ) : null}
                 <button className="secondary-button" type="button" disabled={!question || revealed || isSolved} onClick={() => setRevealed(true)}>
                   Show Answer
                 </button>
@@ -6018,7 +6586,7 @@ function ChordProgressionsPage() {
           </div>
 
           <aside className="ear-sidebar">
-            <PracticeTimer />
+            <PracticeTimer tool="chord-progressions" busy={midi.status === 'ready' && question !== null && !isSolved} />
 
             <div className="surface-card ear-score-card" style={cardStyle}>
               <span className="control-label">Session</span>
@@ -6075,6 +6643,18 @@ function startWallClockCountdown(seconds, onTick, onDone) {
   return intervalId
 }
 
+// After "Until I stop" on a session's end: counts the extra time up from 0,
+// against the wall clock. Returns the interval id.
+function startWallClockCountUp(onTick) {
+  const startedAt = Date.now()
+  onTick(0)
+  return window.setInterval(() => onTick(Math.floor((Date.now() - startedAt) / 1000)), 250)
+}
+
+function formatOvertime(seconds) {
+  return `+${formatSessionTime(seconds)}`
+}
+
 function readFloatingMetronomeSettings() {
   try {
     const stored = JSON.parse(window.localStorage.getItem(FLOATING_METRONOME_KEY) || '{}')
@@ -6088,17 +6668,29 @@ function readFloatingMetronomeSettings() {
 // beats, subdivision, accent, volume, tap tempo and a session timer one tap
 // away. Settings are remembered per browser.
 function FloatingMetronome() {
-  const [settings, setSettings] = useState(readFloatingMetronomeSettings)
+  return (
+    <RememberedSettings tool="floating-metronome">
+      <FloatingMetronomeControls />
+    </RememberedSettings>
+  )
+}
+
+function FloatingMetronomeControls() {
+  const [settings, setSettings] = useSetting('floating-metronome', 'settings', readFloatingMetronomeSettings)
   const [tempoDraft, setTempoDraft] = useState(() => String(settings.tempo))
   const [expanded, setExpanded] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [activeBeat, setActiveBeat] = useState(null)
-  const [sessionMinutes, setSessionMinutes] = useState('0')
+  const [sessionMinutes, setSessionMinutes] = useSetting('floating-metronome', 'sessionMinutes', String(DEFAULT_SESSION_MINUTES))
   const [remainingSeconds, setRemainingSeconds] = useState(null)
   const [isCompleteOpen, setIsCompleteOpen] = useState(false)
   const [category, setCategory] = useState('metronome')
-  const holdsPractice = isPlaying ? remainingSeconds !== null : isCompleteOpen
-  usePracticeLog('metronome', isPlaying, { hold: holdsPractice })
+  // After "Until I stop", as on the metronome page.
+  const [overtimeSeconds, setOvertimeSeconds] = useState(null)
+  const isOpenEnded = overtimeSeconds !== null
+  const holdsPractice = isPlaying ? remainingSeconds !== null || isOpenEnded : isCompleteOpen
+  usePracticeLog('metronome', isPlaying, { hold: holdsPractice, background: true })
+  useScreenWakeLock(isPlaying)
   const audioContextRef = useRef(null)
   const schedulerRef = useRef(null)
   const sessionIntervalRef = useRef(null)
@@ -6215,7 +6807,7 @@ function FloatingMetronome() {
     sessionIntervalRef.current = startWallClockCountdown(minutes * 60, setRemainingSeconds, () => stop({ playCompletion: true }))
   }
 
-  function stop({ playCompletion = false } = {}) {
+  function stop({ playCompletion = false, finish = false } = {}) {
     window.clearInterval(schedulerRef.current)
     window.clearInterval(sessionIntervalRef.current)
     schedulerRef.current = null
@@ -6224,16 +6816,18 @@ function FloatingMetronome() {
     visualTimeoutsRef.current = []
     setActiveBeat(null)
     setRemainingSeconds(null)
+    setOvertimeSeconds(null)
     setIsPlaying(false)
     if (playCompletion && audioContextRef.current) {
       playSessionCompleteSound(audioContextRef.current)
       setIsCompleteOpen(true)
     }
+    if (finish) setIsCompleteOpen(true)
   }
 
   function togglePlayback() {
     if (isPlaying) {
-      stop()
+      stop({ finish: isOpenEnded })
     } else {
       startSessionTimer()
       start()
@@ -6331,9 +6925,11 @@ function FloatingMetronome() {
           className={`floating-metronome-play${activeBeat != null ? ' is-pulsing' : ''}`}
           type="button"
           onClick={togglePlayback}
-          aria-label={isPlaying ? 'Pause metronome' : 'Play metronome'}
+          aria-label={isOpenEnded ? 'Finish session' : isPlaying ? 'Pause metronome' : 'Play metronome'}
         >
-          {isPlaying ? (
+          {isOpenEnded ? (
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" /></svg>
+          ) : isPlaying ? (
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
           ) : (
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" /></svg>
@@ -6353,7 +6949,9 @@ function FloatingMetronome() {
           }}
           aria-label="Tempo in BPM"
         />
-        <span className="floating-metronome-unit">{remainingSeconds != null ? formatSessionTime(remainingSeconds) : 'BPM'}</span>
+        <span className="floating-metronome-unit">{isOpenEnded
+            ? formatOvertime(overtimeSeconds)
+            : remainingSeconds != null ? formatSessionTime(remainingSeconds) : 'BPM'}</span>
         <button
           className="floating-metronome-toggle"
           type="button"
@@ -6376,6 +6974,11 @@ function FloatingMetronome() {
           startSessionTimer(minutes)
           start()
         }}
+        onKeepGoing={() => {
+          setIsCompleteOpen(false)
+          sessionIntervalRef.current = startWallClockCountUp(setOvertimeSeconds)
+          start()
+        }}
         categories={METRONOME_CATEGORIES}
         category={category}
         onCategoryChange={setCategory}
@@ -6395,7 +6998,9 @@ function formatPracticeTime(seconds) {
 // with each tool against it (src/lib/practiceLog.js).
 function PracticePin() {
   const person = usePracticePin()
-  const isStatsPage = useLocation().pathname === '/practice-stats'
+  const { pathname } = useLocation()
+  const isStatsPage = pathname === '/practice-stats'
+  const isJournalPage = pathname === '/journal'
   const [isEditing, setIsEditing] = useState(false)
   const [draft, setDraft] = useState('')
   const [status, setStatus] = useState(null)
@@ -6426,20 +7031,15 @@ function PracticePin() {
     return (
       <div className="practice-pin">
         <span>Logging practice for {person.name.split(' ')[0]}</span>
-        {isStatsPage ? null : <Link className="text-link" to="/practice-stats">Stats</Link>}
-        <button className="practice-pin-link" type="button" onClick={() => setIsEditing(true)}>Change</button>
-      </div>
-    )
-  }
-  if (!isEditing) {
-    return (
-      <div className="practice-pin">
-        <button className="practice-pin-link" type="button" onClick={() => setIsEditing(true)}>Log my practice</button>
+        {isStatsPage ? null : <Link className="dropdown-link" to="/practice-stats">My Stats</Link>}
+        {isJournalPage ? null : <Link className="dropdown-link" to="/journal">My Journal</Link>}
+        <button className="dropdown-link" type="button" onClick={() => setIsEditing(true)}>Change PIN</button>
       </div>
     )
   }
   return (
     <form className="practice-pin" onSubmit={save}>
+      {person ? null : <span>Enter your PIN to log your practice.</span>}
       <input
         className="control-input practice-pin-input"
         inputMode="numeric"
@@ -6452,16 +7052,18 @@ function PracticePin() {
         onChange={(event) => setDraft(event.target.value.replace(/\D/g, ''))}
       />
       <button className="secondary-button" type="submit">Save</button>
-      <button
-        className="practice-pin-link"
-        type="button"
-        onClick={() => {
-          setIsEditing(false)
-          setStatus(null)
-        }}
-      >
-        Cancel
-      </button>
+      {person ? (
+        <button
+          className="practice-pin-link"
+          type="button"
+          onClick={() => {
+            setIsEditing(false)
+            setStatus(null)
+          }}
+        >
+          Cancel
+        </button>
+      ) : null}
       {person ? (
         <button
           className="practice-pin-link"
@@ -6573,9 +7175,34 @@ function PracticeCalendar({ days }) {
 
 // Time with the tools: this week, the daily average, the streak and all
 // time; a calendar of the days; and each tool's share.
-function PracticeStats({ days }) {
+// Practice time, or once the quiz tools have answers to show, those in its
+// place (in place rather than below, so /practice-stats still fits one
+// screen). The switch between them sits above the stats unless the page puts
+// it somewhere of its own, passing `view` and `onViewChange`.
+function PracticeStatsSwitch({ view, onViewChange, className = '' }) {
+  return (
+    <div className={`sticking-chips practice-stats-switch ${className}`}>
+      {[['time', 'Practice time'], ['answers', 'Answers']].map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          className={`ear-level-chip${view === id ? ' is-active' : ''}`}
+          aria-pressed={view === id}
+          onClick={() => onViewChange(id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function PracticeStats({ days, answers, view: placedView, onViewChange }) {
+  const [ownView, setOwnView] = useState('time')
+  const view = placedView ?? ownView
   const summary = summarizePractice(days)
   const tools = Object.entries(summary.tools).sort((a, b) => b[1].allTime - a[1].allTime)
+  const insights = answerInsightRows(answers)
   if (summary.allTime === 0) return <p className="student-notes-status">No practice logged yet.</p>
   return (
     <div className="practice-stats">
@@ -6598,29 +7225,101 @@ function PracticeStats({ days }) {
           <strong>{formatPracticeTime(summary.allTime)}</strong>
         </div>
       </div>
-      <div className="practice-stats-body">
-        <PracticeCalendar days={days} />
-        <table className="practice-stats-tools">
-          <thead>
-            <tr>
-              <th>Tool</th>
-              <th>Daily avg</th>
-              <th>This week</th>
-              <th>All time</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tools.map(([tool, totals]) => (
-              <tr key={tool}>
-                <td>{PRACTICE_TOOL_LABELS[tool] ?? tool}</td>
-                <td>{totals.dailyAverage ? formatPracticeTime(totals.dailyAverage) : '–'}</td>
-                <td>{totals.week ? formatPracticeTime(totals.week) : '–'}</td>
-                <td>{formatPracticeTime(totals.allTime)}</td>
+      {insights.length > 0 && !onViewChange ? <PracticeStatsSwitch view={view} onViewChange={setOwnView} /> : null}
+      {view === 'answers' && insights.length > 0 ? <AnswerInsights rows={insights} /> : (
+        <div className="practice-stats-body">
+          <PracticeCalendar days={days} />
+          <table className="practice-stats-tools">
+            <thead>
+              <tr>
+                <th>Tool</th>
+                <th>Daily avg</th>
+                <th>This week</th>
+                <th>All time</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {tools.map(([tool, totals]) => (
+                <tr key={tool}>
+                  <td>{PRACTICE_TOOL_LABELS[tool] ?? tool}</td>
+                  <td>{totals.dailyAverage ? formatPracticeTime(totals.dailyAverage) : '–'}</td>
+                  <td>{totals.week ? formatPracticeTime(totals.week) : '–'}</td>
+                  <td>{formatPracticeTime(totals.allTime)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// What the quiz tools' answers say: how often they're right, how quick, and
+// the questions missed most lately (the ones those tools now bring up more).
+const ANSWER_INSIGHT_TOOLS = [
+  {
+    tool: 'ear-training',
+    label(item) {
+      const [kind, id, index] = item.split(':')
+      const progression = progressions.find((entry) => entry.id === id)
+      if (!progression) return null
+      return kind === 'c' ? `${progression.name}: ${romanLabel(progression.chords[Number(index)] ?? {})}` : progression.name
+    },
+  },
+  {
+    tool: 'chord-progressions',
+    label(item) {
+      const [kind, id, index] = item.split(':')
+      if (kind === 'k') return `Key of ${KEYS[Number(id)]?.name ?? '?'}`
+      const progression = KEYBOARD_PROGRESSIONS.find((entry) => entry.id === id)
+      if (!progression) return null
+      return kind === 'c' ? `${progression.name}: ${progression.chords[Number(index)]?.label ?? '?'}` : progression.name
+    },
+  },
+]
+
+function answerInsightRows(tools) {
+  return ANSWER_INSIGHT_TOOLS.map(({ tool, label }) => {
+    const items = Object.entries(tools?.[tool] ?? {})
+    const questions = items.filter(([item]) => item.startsWith('p:'))
+    const asked = questions.reduce((sum, [, record]) => sum + record.n, 0)
+    if (asked === 0) return null
+    const right = questions.reduce((sum, [, record]) => sum + record.right, 0)
+    const typical = typicalAnswerTime(tools[tool], 'p:')
+    const weak = items
+      .filter(([, record]) => record.n >= 2 && record.accuracy < 0.75)
+      .sort((a, b) => a[1].accuracy - b[1].accuracy || b[1].n - a[1].n)
+      .map(([item, record]) => ({ name: label(item), record }))
+      .filter((entry) => entry.name)
+      .slice(0, 4)
+    return { tool, asked, right, typical, weak }
+  }).filter(Boolean)
+}
+
+function AnswerInsights({ rows }) {
+  return (
+    <div className="answer-insights">
+      {rows.map((row) => (
+        <div key={row.tool} className="answer-insights-tool">
+          <h3>{PRACTICE_TOOL_LABELS[row.tool]}</h3>
+          <p>
+            {`${Math.round((row.right / row.asked) * 100)}% right of ${row.asked}`}
+            {row.typical !== null ? ` · usually ${formatAnswerSeconds(row.typical)}` : ''}
+          </p>
+          {row.weak.length > 0 ? <span className="stat-label">Missed most lately</span> : null}
+          {row.weak.length > 0 ? (
+            <ul>
+              {row.weak.map((entry) => (
+                <li key={entry.name}>
+                  <span>{entry.name}</span>
+                  <small>{`${Math.round(entry.record.accuracy * 100)}% lately`}</small>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ))}
     </div>
   )
 }
@@ -6629,13 +7328,15 @@ function PracticeStats({ days }) {
 function PracticeStatsPage() {
   const person = usePracticePin()
   const [state, setState] = useState({ status: 'loading' })
+  const [view, setView] = useState('time')
+  const hasAnswers = state.status === 'ready' && answerInsightRows(state.answers).length > 0
 
   useEffect(() => {
     if (!person) return undefined
     let cancelled = false
-    lookUpPracticePin(person.pin)
-      .then((found) => {
-        if (!cancelled) setState(found ? { status: 'ready', days: found.days } : { status: 'unknown' })
+    Promise.all([lookUpPracticePin(person.pin), fetchAnswerStatsByPin(person.pin).catch(() => null)])
+      .then(([found, answers]) => {
+        if (!cancelled) setState(found ? { status: 'ready', days: found.days, answers } : { status: 'unknown' })
       })
       .catch(() => {
         if (!cancelled) setState({ status: 'error' })
@@ -6647,16 +7348,150 @@ function PracticeStatsPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(20px, 3vw, 30px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(30px, 4vw, 42px)', marginBottom: '16px' }}>{person ? person.name : 'Your Practice'}</h1>
-        <PracticePin />
+        <div className="practice-stats-heading">
+          <h1 style={{ ...titleStyle, fontSize: 'clamp(30px, 4vw, 42px)', marginBottom: '16px' }}>{person ? person.name : 'Your Practice'}</h1>
+          {person && hasAnswers ? <PracticeStatsSwitch view={view} onViewChange={setView} className="is-placed" /> : null}
+        </div>
+        {person ? null : <PracticePin />}
         <div className="surface-card student-notes-card" style={cardStyle}>
           {!person ? <p className="student-notes-status">Enter your PIN to see your practice.</p> : null}
           {person && state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
           {person && state.status === 'unknown' ? <p className="student-notes-status">{"That PIN isn't set up any more."}</p> : null}
           {person && state.status === 'error' ? <p className="student-notes-status">{"Practice couldn't be loaded right now."}</p> : null}
-          {person && state.status === 'ready' ? <PracticeStats days={state.days} /> : null}
+          {person && state.status === 'ready' ? <PracticeStats days={state.days} answers={state.answers} view={view} onViewChange={setView} /> : null}
+        </div>
+      </section>
+      <FloatingMetronome />
+    </div>
+  )
+}
+
+const JOURNAL_PAGE_SIZE = 20
+
+function formatJournalTime(iso) {
+  const date = new Date(iso)
+  const day = date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${day}, ${time}`
+}
+
+// Journal entries, newest first, a page at a time (src/lib/practiceJournal.js).
+function PracticeJournal({ entries }) {
+  const [shown, setShown] = useState(JOURNAL_PAGE_SIZE)
+  if (entries.length === 0) {
+    return <p className="student-notes-status">No journal entries yet. When a session timer runs out, rate the session and add notes, and they show up here.</p>
+  }
+  return (
+    <div className="practice-journal">
+      <ol className="practice-journal-list">
+        {entries.slice(0, shown).map((entry) => (
+          <li className="practice-journal-entry" key={entry.id}>
+            <div className="practice-journal-meta">
+              <span className="practice-journal-tool">{PRACTICE_TOOL_LABELS[entry.tool] ?? entry.tool}</span>
+              <time dateTime={entry.at}>{formatJournalTime(entry.at)}</time>
+            </div>
+            {JOURNAL_RATINGS.some(({ name }) => entry[name] != null) ? (
+              <div className="practice-journal-ratings">
+                {JOURNAL_RATINGS.filter(({ name }) => entry[name] != null).map(({ name, label }) => (
+                  <span className={`practice-journal-rating is-${name}`} key={name}>
+                    {label} <strong>{entry[name]}</strong>/5
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {entry.notes ? <p className="practice-journal-notes">{entry.notes}</p> : null}
+          </li>
+        ))}
+      </ol>
+      {entries.length > shown ? (
+        <button className="secondary-button practice-journal-more" type="button" onClick={() => setShown((count) => count + JOURNAL_PAGE_SIZE)}>
+          Show older
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+// The journal for whoever's PIN this browser remembers. Luke can pick
+// anyone's; everyone else sees only their own (the server enforces it).
+function PracticeJournalPage() {
+  const person = usePracticePin()
+  const pin = person?.pin ?? null
+  // Who's being looked at, and the list to pick from, belong to one PIN.
+  const [picked, setPicked] = useState({ pin: null, slug: null })
+  const viewing = picked.pin === pin ? picked.slug : null
+  const [peopleState, setPeopleState] = useState({ pin: null, list: null })
+  const people = peopleState.pin === pin ? peopleState.list : null
+  const loadKey = `${pin}/${viewing ?? ''}`
+  const [loaded, setLoaded] = useState({ key: null })
+  const state = loaded.key === loadKey ? loaded : { status: 'loading' }
+
+  useEffect(() => {
+    document.title = 'Practice Journal · Luke Markham'
+  }, [])
+
+  useEffect(() => {
+    if (!pin) return undefined
+    let cancelled = false
+    // Only Luke's PIN gets a list back.
+    fetchJournalPeople(pin)
+      .then((list) => {
+        if (!cancelled) setPeopleState({ pin, list })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [pin])
+
+  useEffect(() => {
+    if (!pin) return undefined
+    let cancelled = false
+    const key = `${pin}/${viewing ?? ''}`
+    fetchJournal(pin, viewing)
+      .then((journal) => {
+        if (!cancelled) setLoaded(journal ? { key, status: 'ready', ...journal } : { key, status: 'unknown' })
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ key, status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pin, viewing])
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(20px, 3vw, 30px)' }}>
+        <div style={metaStyle}>Practice Journal</div>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(30px, 4vw, 42px)', marginBottom: '16px' }}>
+          {state.status === 'ready' ? state.name : person ? '\u00a0' : 'Your Journal'}
+        </h1>
+        {people?.length ? (
+          <div className="practice-journal-picker">
+            <select
+              className="control-input"
+              aria-label="Whose journal"
+              value={viewing ?? ''}
+              onChange={(event) => setPicked({ pin, slug: event.target.value || null })}
+            >
+              <option value="">My journal</option>
+              {people.filter((entry) => entry.name !== person?.name).map((entry) => (
+                <option key={entry.slug} value={entry.slug}>{entry.name}</option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+        {person ? null : <PracticePin />}
+        <div className="surface-card student-notes-card" style={cardStyle}>
+          {!person ? <p className="student-notes-status">Enter your PIN to see your journal.</p> : null}
+          {person && state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
+          {person && state.status === 'unknown' ? <p className="student-notes-status">{"That PIN isn't set up any more."}</p> : null}
+          {person && state.status === 'error' ? <p className="student-notes-status">{"The journal couldn't be loaded right now."}</p> : null}
+          {person && state.status === 'ready' ? <PracticeJournal key={viewing ?? ''} entries={state.entries} /> : null}
         </div>
       </section>
       <FloatingMetronome />
@@ -6670,8 +7505,29 @@ function PracticeStatsPage() {
 // are asked to leave them out.
 function StudentPage() {
   const { slug } = useParams()
+  const navigate = useNavigate()
   const [state, setState] = useState({ status: 'loading' })
   const [practiceDays, setPracticeDays] = useState(null)
+  const [practiceAnswers, setPracticeAnswers] = useState(null)
+  const person = usePracticePin()
+  const journalKey = person ? `${person.pin}/${slug}` : null
+  const [journalState, setJournalState] = useState(null)
+  const journal = journalState && journalState.key === journalKey ? journalState.found : null
+
+  // Private: shown only to the student themselves and to Luke, which the
+  // server decides from the PIN.
+  useEffect(() => {
+    if (!person) return undefined
+    let cancelled = false
+    fetchJournal(person.pin, slug)
+      .then((found) => {
+        if (!cancelled) setJournalState({ key: `${person.pin}/${slug}`, found })
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [person, slug])
 
   useEffect(() => {
     const robots = document.createElement('meta')
@@ -6688,6 +7544,7 @@ function StudentPage() {
         const data = await response.json().catch(() => ({}))
         if (cancelled) return
         if (response.status === 404) setState({ status: 'missing' })
+        else if (data.movedTo) navigate(`/${data.movedTo}`, { replace: true })
         else if (!response.ok) setState({ status: 'error', message: data.error })
         else setState({ status: 'ready', ...data })
       })
@@ -6697,7 +7554,7 @@ function StudentPage() {
     return () => {
       cancelled = true
     }
-  }, [slug])
+  }, [slug, navigate])
 
   useEffect(() => {
     if (state.status === 'ready') document.title = `${state.name} · Lesson Notes · Luke Markham`
@@ -6710,6 +7567,11 @@ function StudentPage() {
         if (!cancelled) setPracticeDays(days)
       })
       .catch(() => {})
+    fetchStudentAnswerStats(slug)
+      .then((tools) => {
+        if (!cancelled) setPracticeAnswers(tools)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
@@ -6719,11 +7581,11 @@ function StudentPage() {
 
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
 
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
         <div style={metaStyle}>Lesson Notes</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' }}>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>
           {state.status === 'ready' ? state.name : '\u00a0'}
         </h1>
 
@@ -6749,7 +7611,14 @@ function StudentPage() {
         {state.status === 'ready' && practiceDays ? (
           <div className="surface-card student-notes-card" style={cardStyle}>
             <h2 className="card-title">Practice</h2>
-            <PracticeStats days={practiceDays} />
+            <PracticeStats days={practiceDays} answers={practiceAnswers} />
+          </div>
+        ) : null}
+
+        {state.status === 'ready' && journal ? (
+          <div className="surface-card student-notes-card" style={cardStyle}>
+            <h2 className="card-title">Practice Journal</h2>
+            <PracticeJournal entries={journal.entries} />
           </div>
         ) : null}
       </section>
@@ -6792,12 +7661,104 @@ function StudentMaterials({ folder }) {
   )
 }
 
+// Bio, Credits and the Book List live in Google Docs Luke edits; the page reads its Doc
+// through netlify/lib/docPages.mjs, built from an allowlist like a
+// student's notes.
+function DocPage({ page, title }) {
+  const [state, setState] = useState({ status: 'loading' })
+
+  useEffect(() => {
+    document.title = `${title} · Luke Markham`
+    let cancelled = false
+    fetch(`/.netlify/functions/doc-page?page=${page}`)
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}))
+        if (cancelled) return
+        setState(response.ok ? { status: 'ready', ...data } : { status: 'error' })
+      })
+      .catch(() => {
+        if (!cancelled) setState({ status: 'error' })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [page, title])
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+
+      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>{title}</h1>
+
+        <div className="surface-card student-notes-card doc-page-card" style={cardStyle}>
+          {state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
+          {state.status === 'error' ? <p className="student-notes-status">{`The ${title.toLowerCase()} couldn't be loaded right now.`}</p> : null}
+          {state.status === 'ready' && state.html ? (
+            <div className="student-notes" dangerouslySetInnerHTML={{ __html: state.html }} />
+          ) : null}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function GearShopPage() {
+  useEffect(() => {
+    document.title = 'Gear Shop · Luke Markham'
+  }, [])
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+      <ReverbShopSection />
+    </div>
+  )
+}
+
+function ServicePage({ service }) {
+  useEffect(() => {
+    document.title = `${service.title} · Luke Markham`
+  }, [service.title])
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+
+      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>{service.title}</h1>
+        {service.copy.map((paragraph) => (
+          <p style={{ ...mutedTextStyle, maxWidth: '680px', margin: '0 auto 20px' }} key={paragraph}>{paragraph}</p>
+        ))}
+        <a className="text-link" href={`mailto:luke@lukemarkham.com?subject=${encodeURIComponent(service.subject)}`}>{service.contact}</a>
+      </section>
+    </div>
+  )
+}
+
+function ContactPage() {
+  useEffect(() => {
+    document.title = 'Contact · Luke Markham'
+  }, [])
+
+  return (
+    <div style={pageShellStyle}>
+      <SiteNav />
+
+      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>Contact</h1>
+        <a className="text-link" href="mailto:luke@lukemarkham.com">Email Me</a>
+      </section>
+    </div>
+  )
+}
+
 function NotFoundPage() {
   return (
     <div style={pageShellStyle}>
-      <SiteNav showHomeLink />
+      <SiteNav />
       <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(34px, 6vw, 62px)' }}>Page not found</h1>
+        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>Page not found</h1>
         <p style={introStyle}>
           {"There's nothing at this address. "}
           <Link className="text-link" to="/">Back to the home page</Link>
@@ -6812,15 +7773,16 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        <Route path="/tempo-guessr" element={<TempoGuessrPage />} />
-        <Route path="/metronome" element={<MetronomePage />} />
-        <Route path="/fill-generator" element={<FillGeneratorPage />} />
-        <Route path="/sticking-generator" element={<StickingGeneratorPage />} />
-        <Route path="/independence" element={<IndependencePage />} />
-        <Route path="/sight-reading" element={<SightReadingPage />} />
+        <Route path="/tempo-guessr" element={<RememberedSettings tool="tempo-guessr"><TempoGuessrPage /></RememberedSettings>} />
+        <Route path="/metronome" element={<RememberedSettings tool="metronome"><MetronomePage /></RememberedSettings>} />
+        <Route path="/fill-generator" element={<RememberedSettings tool="fill"><FillGeneratorPage /></RememberedSettings>} />
+        <Route path="/sticking-generator" element={<RememberedSettings tool="sticking"><StickingGeneratorPage /></RememberedSettings>} />
+        <Route path="/rudiments" element={<RememberedSettings tool="rudiments"><RudimentsPage /></RememberedSettings>} />
+        <Route path="/independence" element={<RememberedSettings tool="independence"><IndependencePage /></RememberedSettings>} />
+        <Route path="/sight-reading" element={<RememberedSettings tool="sight-reading"><SightReadingPage /></RememberedSettings>} />
         <Route path="/set-ups" element={<Navigate to="/sight-reading" replace />} />
-        <Route path="/ear-training" element={<EarTrainerPage />} />
-        <Route path="/chord-progressions" element={<ChordProgressionsPage />} />
+        <Route path="/ear-training" element={<RememberedSettings tool="ear-training"><EarTrainerPage /></RememberedSettings>} />
+        <Route path="/chord-progressions" element={<RememberedSettings tool="chord-progressions"><ChordProgressionsPage /></RememberedSettings>} />
         <Route path="/ii-vs" element={<Navigate to="/chord-progressions" replace />} />
         <Route path="/beats" element={<BeatsPage />} />
         <Route path="/video" element={<VideoPage />} />
@@ -6828,6 +7790,17 @@ function App() {
         <Route path="/photography" element={<PhotographyPage />} />
         <Route path="/practice-stats" element={<PracticeStatsPage />} />
         <Route path="/style-lab" element={<Suspense fallback={null}><StyleLab /></Suspense>} />
+        <Route path="/journal" element={<PracticeJournalPage />} />
+        <Route path="/bio" element={<DocPage key="bio" page="bio" title="Bio" />} />
+        <Route path="/credits" element={<DocPage key="credits" page="credits" title="Credits" />} />
+        <Route path="/gear-shop" element={<GearShopPage />} />
+        <Route path="/used-gear" element={<Navigate to="/gear-shop" replace />} />
+        <Route path="/contact" element={<ContactPage />} />
+        {services.map((service) => (
+          <Route path={service.path} element={<ServicePage key={service.path} service={service} />} key={service.path} />
+        ))}
+        <Route path="/book-list" element={<DocPage key="book-list" page="book-list" title="Book List" />} />
+        <Route path="/about" element={<Navigate to="/bio" replace />} />
         <Route path="/:slug" element={<StudentPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

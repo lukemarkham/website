@@ -10,6 +10,7 @@
 // tension, natural or altered.
 
 import { KEYS, chordSymbol, keyForMode } from './harmony.js'
+import { pickWeighted } from './answerWeights.js'
 
 // Semitones above the root. `oneOf` is the seventh-or-sixth: at least one of
 // them has to be there. `quality` is what the answer shows once played.
@@ -69,8 +70,11 @@ export const PROGRESSIONS = [
     chords: [c('iiø7', 'ii', 2, 'ø7'), c('♭II7', '♭II', 1, '7'), c('i', 'i', 0, 'i')] },
   { id: 'tritone-sub-related-ii', type: 'tritone', mode: 'major', name: 'Tritone sub with its own ii',
     chords: [c('♭vi7', '♭vi', 8, 'm7'), c('♭II7', '♭II', 1, '7'), c('I', 'I', 0, 'I')] },
+  // Not a true tritone sub (♭IImaj7 has no tritone), but it sits where one would.
+  { id: 'neapolitan-sub', type: 'tritone', mode: 'major', name: 'The Neapolitan',
+    chords: [c('ii7', 'ii', 2, 'm7'), c('♭IImaj7', '♭II', 1, 'maj7'), c('I', 'I', 0, 'I')] },
   { id: 'tritone-turnaround', type: 'tritone', mode: 'major', name: 'Tritone-sub turnaround',
-    chords: [c('I', 'I', 0, 'I'), c('♭III7', '♭III', 3, '7'), c('ii7', 'ii', 2, 'm7'), c('♭II7', '♭II', 1, '7')] },
+    chords: [c('I', 'I', 0, 'I'), c('♭III7', '♭III', 3, '7'), c('ii7', 'ii', 2, 'm7'), c('♭II7', '♭II', 1, '7'), c('I', 'I', 0, 'I')] },
 
   // Turnarounds
   { id: 'i-vi-ii-v', type: 'turnaround', mode: 'major', name: 'I–vi–ii–V',
@@ -106,9 +110,9 @@ export const PROGRESSIONS = [
 
   // Passing diminished
   { id: 'rising-dim', type: 'diminished', mode: 'major', name: 'Rising diminished',
-    chords: [c('I', 'I', 0, 'I'), c('♯i°7', '♯i', 1, 'dim7'), c('ii7', 'ii', 2, 'm7'), c('V7', 'V', 7, '7')] },
+    chords: [c('I', 'I', 0, 'I'), c('♯i°7', '♯i', 1, 'dim7'), c('ii7', 'ii', 2, 'm7'), c('V7', 'V', 7, '7'), c('I', 'I', 0, 'I')] },
   { id: 'falling-dim', type: 'diminished', mode: 'major', name: 'Falling diminished',
-    chords: [c('iii7', 'iii', 4, 'm7'), c('♭iii°7', '♭iii', 3, 'dim7'), c('ii7', 'ii', 2, 'm7'), c('V7', 'V', 7, '7')] },
+    chords: [c('iii7', 'iii', 4, 'm7'), c('♭iii°7', '♭iii', 3, 'dim7'), c('ii7', 'ii', 2, 'm7'), c('V7', 'V', 7, '7'), c('I', 'I', 0, 'I')] },
 ]
 
 export function progressionsFor(types, modes) {
@@ -130,17 +134,21 @@ export function questionFor(progression, keyPc) {
 }
 
 // A new key and progression, never the pair just asked. Each type in play is
-// as likely as the next, however many progressions it holds. Null when the
-// filters leave nothing to ask.
-export function randomQuestion(types, modes, previous) {
+// as likely as the next, however many progressions it holds, until
+// `weights` leans on them: `weights.progression(progression)` and
+// `weights.key(pc)` scale how often each comes up (1 is as usual). Null when
+// the filters leave nothing to ask.
+export function randomQuestion(types, modes, previous, weights = {}) {
   const pool = progressionsFor(types, modes)
   if (pool.length === 0) return null
-  const inPlay = [...new Set(pool.map((item) => item.type))]
+  const typeSizes = new Map()
+  pool.forEach((item) => typeSizes.set(item.type, (typeSizes.get(item.type) ?? 0) + 1))
+  const progressionWeight = weights.progression ?? (() => 1)
+  const keyWeight = weights.key ?? (() => 1)
+  const pcs = Array.from({ length: 12 }, (_, pc) => pc)
   for (;;) {
-    const type = inPlay[Math.floor(Math.random() * inPlay.length)]
-    const ofType = pool.filter((item) => item.type === type)
-    const progression = ofType[Math.floor(Math.random() * ofType.length)]
-    const keyPc = Math.floor(Math.random() * 12)
+    const progression = pickWeighted(pool, (item) => progressionWeight(item) / typeSizes.get(item.type))
+    const keyPc = pickWeighted(pcs, keyWeight)
     if (previous && previous.key.pc === keyPc && previous.progression.id === progression.id) continue
     return questionFor(progression, keyPc)
   }

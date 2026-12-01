@@ -1,9 +1,10 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Megrim&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Megrim&family=Roboto+Mono:wght@300;400&family=Space+Grotesk:wght@500;600;700&display=swap');
 
 :root {
   --font-body: 'Manrope', 'Avenir Next', 'Segoe UI', sans-serif;
   --font-display: 'Space Grotesk', 'Manrope', sans-serif;
   --font-wordmark: 'Megrim', 'Space Grotesk', sans-serif;
+  --font-nav: 'Roboto Mono', ui-monospace, Menlo, monospace;
   --bg: #0b0b0a;
   --bg-elevated: #151512;
   --surface: linear-gradient(135deg, rgba(16, 17, 18, 0.92), rgba(8, 8, 10, 0.9));
@@ -119,27 +120,65 @@ a {
 .site-nav {
   position: relative;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
   align-items: center;
   gap: 18px;
-  flex-wrap: wrap;
-  margin-bottom: 22px;
-  padding: 14px 16px;
-  border: 1px solid var(--surface-border);
-  border-radius: 10px;
-  background: rgba(11, 11, 10, 0.74);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(18px);
+  margin-bottom: 18px;
+  padding: 22px 16px 18px;
+  text-align: center;
   z-index: 40;
   animation: fadeUp 500ms ease both;
+}
+
+.site-nav.is-compact {
+  gap: 8px;
+  padding: 10px 16px 10px;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
+  justify-content: center;
+  gap: 8px 30px;
   flex-wrap: wrap;
+}
+
+/* The slashes between links, set in the gap so a link's hover line stays its
+   own width. */
+.nav-links > * + *::before {
+  content: '/';
+  position: absolute;
+  left: -15px;
+  top: 0;
+  transform: translateX(-50%);
+  font-family: var(--font-nav);
+  font-size: 0.92rem;
+  font-weight: 300;
+  line-height: 1.5;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.site-socials {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+
+.site-socials a {
+  display: inline-flex;
+  color: var(--text);
+  transition: color 160ms ease;
+}
+
+.site-socials a:hover {
+  color: var(--accent-warm);
+}
+
+.site-socials svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
 }
 
 .wordmark,
@@ -153,23 +192,28 @@ h3 {
 
 .wordmark {
   font-family: var(--font-wordmark);
-  font-size: 1.28rem;
+  font-size: clamp(2rem, 5vw, 3rem);
   font-weight: 400;
-  letter-spacing: 0;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--accent-strong);
   text-shadow: none;
+}
+
+.is-compact .wordmark {
+  font-size: 1.6rem;
 }
 
 .nav-link {
   position: relative;
   display: inline-flex;
   align-items: center;
-  font-family: var(--font-body);
+  font-family: var(--font-nav);
   color: var(--text-soft);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0;
+  font-size: 0.92rem;
+  font-weight: 300;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   transition: color 160ms ease, opacity 160ms ease;
 }
@@ -206,10 +250,10 @@ h3 {
   border: 0;
   background: transparent;
   color: var(--text-soft);
-  font-family: var(--font-body);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0;
+  font-family: var(--font-nav);
+  font-size: 0.92rem;
+  font-weight: 300;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -242,6 +286,10 @@ h3 {
   transition: opacity 160ms ease, visibility 160ms ease, transform 160ms ease;
 }
 
+.nav-services .nav-dropdown-menu {
+  min-width: 290px;
+}
+
 .nav-dropdown:hover .nav-link,
 .nav-dropdown:focus-within .nav-link {
   color: var(--accent-strong);
@@ -261,16 +309,16 @@ h3 {
   transform: translateX(-50%) translateY(0);
 }
 
-/* The last menu in the bar is centred under a link that sits at the right edge,
+/* The last menus in the bar are centred under a link that sits at the right edge,
    so half of it hangs off the page. It lines up with its trigger instead. */
-.nav-dropdown:last-of-type .nav-dropdown-menu {
+.nav-dropdown.is-end .nav-dropdown-menu {
   left: auto;
   right: 0;
   transform: translateY(6px);
 }
 
-.nav-dropdown:last-of-type:hover .nav-dropdown-menu,
-.nav-dropdown:last-of-type:focus-within .nav-dropdown-menu {
+.nav-dropdown.is-end:hover .nav-dropdown-menu,
+.nav-dropdown.is-end:focus-within .nav-dropdown-menu {
   transform: translateY(0);
 }
 
@@ -279,8 +327,9 @@ h3 {
   padding: 10px 11px;
   border-radius: 5px;
   color: var(--text-soft);
-  font-size: 0.78rem;
-  font-weight: 800;
+  font-family: var(--font-nav);
+  font-size: 0.86rem;
+  font-weight: 400;
   letter-spacing: 0;
   text-transform: uppercase;
   transition: background 160ms ease, color 160ms ease;
@@ -302,7 +351,7 @@ h3 {
   width: 100%;
   border: 0;
   background: transparent;
-  font-family: var(--font-body);
+  font-family: var(--font-nav);
   text-align: center;
   cursor: pointer;
 }
@@ -364,44 +413,30 @@ h3 {
 .hero-shell {
   position: relative;
   overflow: hidden;
-  min-height: min(720px, calc(100svh - 130px));
+  min-height: 320px;
   display: grid;
-  align-content: end;
-  text-align: left;
+  grid-template-columns: 58% 1fr;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
 }
 
 .hero-shell > * {
   position: relative;
   z-index: 1;
+  grid-column: 1;
 }
 
 .hero-shell::before {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 0 0 0 auto;
   z-index: 0;
+  width: 42%;
   background:
-    linear-gradient(90deg, rgba(11, 11, 10, 0.12) 0%, rgba(11, 11, 10, 0.04) 54%, rgba(11, 11, 10, 0) 100%),
-    radial-gradient(circle at 76% 42%, rgba(143, 157, 120, 0.14), transparent 34%),
-    url('./assets/hero.png') right clamp(18px, 7vw, 82px) center / min(38vw, 360px) auto no-repeat;
-  filter: none;
+    linear-gradient(90deg, rgba(11, 11, 10, 1) 0%, rgba(11, 11, 10, 0) 38%),
+    url('./assets/hero-photos-optimized/IMG_20230805_203444.webp') center 66% / cover no-repeat;
   pointer-events: none;
-}
-
-.hero-shell::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: 0;
-  width: min(66%, 760px);
-  background:
-    linear-gradient(90deg, rgba(11, 11, 10, 0.96) 0%, rgba(11, 11, 10, 0.9) 68%, rgba(11, 11, 10, 0) 100%);
-  pointer-events: none;
-}
-
-.hero-actions {
-  align-items: center;
-  justify-content: flex-start !important;
 }
 
 .surface-panel {
@@ -443,10 +478,6 @@ h3 {
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.075), rgba(212, 199, 161, 0.025)) !important;
 }
 
-.reviews-header {
-  margin-bottom: 22px;
-}
-
 .soundbetter-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -456,20 +487,6 @@ h3 {
 
 .soundbetter-column {
   display: grid;
-  gap: 14px;
-  grid-template-rows: auto 1fr;
-}
-
-.soundbetter-column-header {
-  text-align: left;
-}
-
-.soundbetter-kicker {
-  color: var(--accent-warm);
-  font-size: 0.74rem;
-  font-weight: 800;
-  letter-spacing: 0;
-  text-transform: uppercase;
 }
 
 .review-stage {
@@ -592,22 +609,34 @@ h3 {
 }
 
 .map-card {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   height: 100%;
   min-height: 360px;
   padding: 18px;
   border: 1px solid var(--surface-border);
   border-radius: 10px;
   background: var(--card-surface);
-  text-align: left;
+  text-align: center;
 }
 
 .map-card-media {
+  flex: 1;
+  min-height: 0;
   overflow: hidden;
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(6, 9, 12, 0.68);
   height: 100%;
+}
+
+.map-card-summary {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.98rem;
+  line-height: 1.45;
+  text-align: center;
 }
 
 .map-card-image {
@@ -682,7 +711,7 @@ h3 {
   min-height: 150px;
   padding: 16px !important;
   border-top: 1px solid var(--surface-border) !important;
-  text-align: left;
+  text-align: center;
 }
 
 .reverb-embedded-listing-title {
@@ -732,7 +761,7 @@ h3 {
   border: 1px solid var(--surface-border);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
-  text-align: left;
+  text-align: center;
   cursor: zoom-in;
   break-inside: avoid;
 }
@@ -1002,7 +1031,7 @@ h3 {
   grid-template-columns: minmax(120px, 180px) auto;
   align-items: center;
   gap: 0 10px;
-  text-align: left;
+  text-align: center;
 }
 
 .metronome-tempo .control-label {
@@ -1027,7 +1056,7 @@ h3 {
   grid-template-columns: minmax(110px, 150px) auto;
   align-items: center;
   gap: 0 10px;
-  text-align: left;
+  text-align: center;
 }
 
 .metronome-session .control-label {
@@ -1535,6 +1564,51 @@ h3 {
   }
 }
 
+@media (min-width: 641px) {
+  .sticking-toolbar.rudiment-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rudiment-title {
+  margin: 0 0 4px;
+}
+
+.rudiment-notation {
+  --text: #f3efe3;
+  display: flex;
+  justify-content: center;
+  overflow-x: auto;
+}
+
+.rudiment-login-note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 0.86rem;
+}
+
+.rudiment-family + .rudiment-family {
+  margin-top: 18px;
+}
+
+.rudiment-family-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.rudiment-family-header .control-label {
+  margin: 0;
+}
+
+.rudiment-family-action {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
 .fill-source-badge {
   position: absolute;
   top: 10px;
@@ -1566,15 +1640,6 @@ h3 {
 
 .set-ups-board {
   scroll-margin-top: 12px;
-}
-
-.set-ups-list {
-  margin: 8px 0 12px;
-  padding-left: 1.3em;
-}
-
-.set-ups-list li {
-  margin: 4px 0;
 }
 
 .sticking-built-from {
@@ -1624,7 +1689,7 @@ h3 {
   grid-template-columns: 7.5ch minmax(0, 1fr);
   align-items: baseline;
   gap: 14px;
-  text-align: left;
+  text-align: center;
 }
 
 .sticking-cell-name {
@@ -1651,47 +1716,9 @@ h3 {
   }
 }
 
-.independence-notes p {
-  margin: 8px 0 0;
-}
-
-.independence-parts {
-  display: grid;
-  gap: 10px;
-  max-width: 680px;
-  margin: 18px auto 0;
-  text-align: left;
-  padding: 0;
-  list-style: none;
-}
-
-.independence-parts li {
-  display: grid;
-  grid-template-columns: 110px 130px minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-}
-
-.independence-limb {
-  color: var(--accent-strong);
-  font-size: 0.74rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.independence-part-instrument {
-  color: var(--text);
-  font-weight: 700;
-}
-
 @media (max-width: 640px) {
   .independence-toolbar {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .independence-parts li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
   }
 }
 
@@ -1716,11 +1743,6 @@ h3 {
 .video-portfolio {
   display: grid;
   gap: 20px;
-}
-
-.video-portfolio-header {
-  max-width: 760px;
-  margin: 0 auto;
 }
 
 .video-frame {
@@ -1753,9 +1775,10 @@ h3 {
 
 .video-grid-link {
   display: grid;
+  grid-template-rows: auto 1fr;
   gap: 0;
   height: 100%;
-  text-align: left;
+  text-align: center;
 }
 
 .video-grid-media {
@@ -1789,31 +1812,16 @@ h3 {
   display: grid;
   gap: 8px;
   min-width: 0;
-  padding: 18px 18px 20px;
+  padding: 12px 14px 14px;
 }
 
 .video-card-title {
   font-family: var(--font-display);
-  font-size: 1.45rem;
-  line-height: 1;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.3;
   letter-spacing: 0;
   color: var(--text);
-}
-
-.video-card-description {
-  color: var(--text-muted);
-  font-size: 0.92rem;
-  line-height: 1.55;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.video-note {
-  color: var(--text-muted);
-  line-height: 1.7;
-  margin: 0;
 }
 
 code {
@@ -2056,7 +2064,7 @@ code {
   align-content: center;
   justify-items: start;
   gap: 12px;
-  text-align: left;
+  text-align: center;
 }
 
 .ear-select {
@@ -2108,6 +2116,7 @@ code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   margin-top: 10px;
   padding-top: 10px;
@@ -2334,6 +2343,11 @@ code {
   max-width: 820px;
   margin: 18px auto 0;
   text-align: center;
+}
+
+/* Bio and Credits are read as prose, so they aren't centred like the student pages. */
+.doc-page-card {
+  text-align: left;
 }
 
 .student-notes-status {
@@ -2582,7 +2596,7 @@ button.ear-chord-result {
   margin: 0;
   font: inherit;
   color: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 
@@ -2811,14 +2825,21 @@ button.ear-chord-result:focus-visible {
   line-height: 1.5;
 }
 
-@media (max-width: 640px) {
-  .wordmark {
-    width: 100%;
+/* Once the links wrap, a slash would start a row. */
+@media (max-width: 1180px) {
+  .nav-links {
+    gap: 8px 24px;
   }
 
-  .site-nav,
-  .nav-links {
-    justify-content: center;
+  .nav-links > * + *::before {
+    content: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .site-nav {
+    gap: 16px;
+    padding-top: 16px;
   }
 
   .nav-dropdown {
@@ -2897,29 +2918,20 @@ button.ear-chord-result:focus-visible {
 
   .hero-shell {
     min-height: auto;
-    text-align: center;
+    grid-template-columns: 1fr;
   }
 
+  /* No room beside the text, so the photo goes behind it. */
   .hero-shell::before {
-    background:
-      linear-gradient(180deg, rgba(11, 11, 10, 0.08) 0%, rgba(11, 11, 10, 0.36) 42%, rgba(11, 11, 10, 0.94) 82%),
-      radial-gradient(circle at 50% 12%, rgba(212, 199, 161, 0.08), transparent 34%),
-      url('./assets/hero.png') center top 16px / 190px auto no-repeat;
-  }
-
-  .hero-shell::after {
-    inset: auto 0 0;
+    inset: 0;
     width: 100%;
-    height: 74%;
-    background: linear-gradient(180deg, rgba(11, 11, 10, 0) 0%, rgba(11, 11, 10, 0.94) 36%, rgba(11, 11, 10, 0.98) 100%);
+    background:
+      linear-gradient(rgba(11, 11, 10, 0.74), rgba(11, 11, 10, 0.74)),
+      url('./assets/hero-photos-optimized/IMG_20230805_203444.webp') center 66% / cover no-repeat;
   }
 
   .photo-grid {
     column-count: 1;
-  }
-
-  .hero-actions {
-    justify-content: center !important;
   }
 
   .primary-button,
@@ -2993,7 +3005,7 @@ button.ear-chord-result:focus-visible {
      chart scroll inside itself instead of pushing the page. The floor keeps a
      very short window from crushing the controls; below that the page scrolls
      as normal. */
-  height: calc(100vh - 96px);
+  height: calc(100vh - 116px);
   min-height: 520px;
 }
 
@@ -3047,7 +3059,7 @@ button.ear-chord-result:focus-visible {
      the sidebar packs its cards at the top instead. */
   align-items: stretch;
   gap: 16px;
-  text-align: left;
+  text-align: center;
 }
 
 .ear-main {
@@ -3103,6 +3115,7 @@ button.ear-chord-result:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  justify-content: center;
 }
 
 .ear-transport button {
@@ -3116,7 +3129,7 @@ button.ear-chord-result:focus-visible {
 }
 
 .ear-stage .ear-question-meta {
-  justify-content: flex-start;
+  justify-content: center;
   margin-bottom: 12px;
   font-size: 0.7rem;
 }
@@ -3162,12 +3175,12 @@ button.ear-chord-result:focus-visible {
 
 .ear-answer-card .ear-answer-row {
   margin-top: 0;
-  justify-content: flex-start;
+  justify-content: center;
 }
 
 .ear-answer-card .ear-answer-input {
   max-width: none;
-  text-align: left;
+  text-align: center;
 }
 
 .ear-answer-card .ear-hint {
@@ -3259,7 +3272,7 @@ button.ear-chord-result:focus-visible {
 
 .ear-history-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
@@ -3278,6 +3291,18 @@ button.ear-chord-result:focus-visible {
   color: var(--text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ear-votes {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: 12px;
+  vertical-align: middle;
+}
+
+.ear-history-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ear-history-points {
@@ -3632,6 +3657,7 @@ button.ear-chord-result:focus-visible {
 
 .session-complete-category {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
   margin: 12px 0 22px;
@@ -3639,6 +3665,10 @@ button.ear-chord-result:focus-visible {
 
 .session-complete-category button {
   width: auto;
+}
+
+.session-complete-category + .session-complete-category {
+  margin-top: -12px;
 }
 
 .session-complete-category button[aria-checked='true'] {
@@ -3660,6 +3690,14 @@ button.ear-chord-result:focus-visible {
   width: auto;
 }
 
+.session-complete-options {
+  flex-wrap: wrap;
+}
+
+.session-complete-options button {
+  white-space: nowrap;
+}
+
 .session-complete .control-input {
   width: 110px;
   text-align: center;
@@ -3670,8 +3708,187 @@ button.ear-chord-result:focus-visible {
   margin-top: 22px;
 }
 
+/* Session notes in the session-complete dialog (SessionNotes), for the
+   practice journal. */
+.session-notes {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--surface-border);
+}
+
+.session-notes-rating {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.session-notes-rating-label {
+  font-size: 14px;
+  color: var(--text-muted, inherit);
+}
+
+.session-notes-scale {
+  display: flex;
+  gap: 6px;
+}
+
+.session-notes-scale button {
+  width: 36px;
+  min-width: 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+@media (max-width: 480px) {
+  .session-notes-rating {
+    flex-direction: column;
+    gap: 6px;
+  }
+}
+
+.session-notes-scale button[aria-checked='true'] {
+  border-color: var(--accent-border);
+  color: var(--accent-strong);
+  background: rgba(212, 199, 161, 0.14);
+}
+
+.session-complete .control-input.session-notes-text {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  text-align: left;
+}
+
+/* The practice journal (PracticeJournal, /journal and student pages). */
+.practice-journal-picker {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.practice-journal-picker .control-input {
+  width: auto;
+  min-width: 220px;
+}
+
+.practice-journal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.practice-journal-entry {
+  padding: 16px 0;
+  border-top: 1px solid var(--surface-border);
+}
+
+.practice-journal-entry:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.practice-journal-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.practice-journal-tool {
+  font-weight: 600;
+  opacity: 1;
+  color: var(--accent-strong);
+}
+
+.practice-journal-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.practice-journal-notes {
+  margin: 10px auto 0;
+  max-width: 60ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.practice-journal-more {
+  display: block;
+  width: auto;
+  margin: 12px auto 0;
+}
+
 /* Practice PIN under each tool's title, and practice stats (PracticePin,
    PracticeStats). */
+.nav-practice-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  vertical-align: 1px;
+}
+
+/* In the nav it's a menu: the PIN, or who's logging and what to do about it. */
+.nav-practice {
+  position: absolute;
+  top: 22px;
+  right: 16px;
+}
+
+.is-compact .nav-practice {
+  top: 12px;
+}
+
+/* Below this the name would run into it. */
+@media (max-width: 760px) {
+  .nav-practice,
+  .is-compact .nav-practice {
+    position: static;
+  }
+}
+
+.nav-practice .nav-dropdown-menu {
+  min-width: 230px;
+}
+
+.nav-practice .practice-pin {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  margin: 0;
+  padding: 4px;
+  font-size: 13px;
+  text-align: center;
+}
+
+.nav-practice .practice-pin > span:first-child {
+  padding: 4px 7px 6px;
+}
+
+.nav-practice .practice-pin .control-input.practice-pin-input {
+  width: 100%;
+}
+
+button.dropdown-link {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: var(--font-nav);
+  text-align: center;
+  cursor: pointer;
+}
+
 .practice-pin {
   display: flex;
   flex-wrap: wrap;
@@ -3722,6 +3939,68 @@ button.ear-chord-result:focus-visible {
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   text-align: center;
+}
+
+.practice-stats-switch {
+  justify-content: center;
+}
+
+.practice-stats-heading {
+  position: relative;
+}
+
+/* Beside the name on /practice-stats, where it costs no height. */
+.practice-stats-switch.is-placed {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+@media (max-width: 760px) {
+  .practice-stats-switch.is-placed {
+    position: static;
+    margin-bottom: 16px;
+    transform: none;
+  }
+}
+
+.answer-insights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px 28px;
+  text-align: center;
+}
+
+.answer-insights-tool h3 {
+  margin: 0 0 2px;
+  font-size: 1rem;
+}
+
+.answer-insights-tool p {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.answer-insights-tool .stat-label {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.answer-insights-tool ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+
+.answer-insights-tool small {
+  margin-left: 8px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .practice-stats-tiles {

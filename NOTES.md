@@ -3,6 +3,300 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-12-01 — Reviews in random order
+
+- The home page review gallery shuffles the reviews on every visit instead
+  of newest first; still 5-star only (saved list filtered too, as a guard).
+  New SoundBetter reviews that arrive after load are slotted in at random
+  places after the first, so the review on screen doesn't change.
+- Confirmed the 2026-11-30 practice journal push deployed (live bundle has
+  Session Notes, journal function answers).
+- `src/lib/independence.js` still has its uncommitted edits from earlier.
+
+## 2026-11-30 — Practice journal
+
+- The Session complete dialog now has a Session Notes section for anyone
+  logged in: Satisfaction, Focus and Frustration 1-5 (press again to clear)
+  and free notes, all optional. Whatever's filled in is saved however the
+  dialog is left (Save & Done, +time, Until I stop, Escape), tagged with the
+  tool (the metronomes use the drums/keys category chosen).
+- `/journal` ("My Journal" in the Log In menu) lists entries newest first,
+  20 at a time. Luke's PIN gets a picker for anyone's journal. Student pages
+  show a Practice Journal card only to that student and Luke; the server
+  checks the PIN (`netlify/lib/practiceJournal.mjs`), so nobody else can read one.
+- Storage: one Netlify blob per entry in the `practice-journal` store, about
+  1 KB each. The page reads the newest 200.
+- Checked in Chrome on Tempo Guessr (desktop and phone width) and the access
+  rules against the handler. Not yet run on the drum generators or metronomes.
+- Open: no editing or deleting entries yet. A session ended by "Until I
+  stop" then Finish on the shared timer has no dialog, so no notes.
+- `src/lib/independence.js` still has its uncommitted edits from earlier.
+
+## 2026-11-12 — "Until I stop" on a session's end
+
+- The Session complete dialog has a third option next to +5/+10 min: "Until
+  I stop". The tool (and its click) carries on with no limit; the timer counts
+  the extra time up as `+m:ss`, and Stop becomes Finish. Covers the shared
+  `PracticeTimer` (Pause and Finish), the drum generators' `PracticeSession`,
+  the metronome page and the floating metronome.
+- On the metronomes, Finish reopens the dialog so the extra time is still
+  sorted into drums/keys like the timed part; it's held until Done. Other
+  tools log it as usual.
+- Checked in Chrome on Tempo Guessr and the metronome page (clock sped up);
+  the drum generators' version wasn't run in a browser.
+- `src/lib/independence.js` had uncommitted edits from earlier (dropping the
+  `idea` text now that How To Play It is gone); left as they were.
+
+## 2026-11-03 — Sight Reading: new piece starts from the top
+
+- A student found that New Phrase mid-session sometimes started the new piece
+  at the bar the old one had reached: the session's beat count ran on under
+  the swapped chart. A piece picked by hand mid-session (New Phrase or any
+  setting chip) now stops the session and counts the new one in from bar 1
+  (`restart` on `PracticeSession`'s `controlRef`). The session clock carries on.
+- The "How To Play It" cards under the Sight Reading and Independence charts
+  are gone (Independence's held the exercise idea, the limb-by-limb list and
+  the metric-modulation tempo; the chart's screen-reader label still lists
+  the limbs).
+- Home page: the review gallery advances every 8 s (was 5.5 s), and the
+  "5-Star SoundBetter Reviews" and "Client Map" titles are gone.
+
+## 2026-10-30 — Rudiments tool
+
+- `/rudiments`, under Drums: every PAS rudiment engraved from the 2024 PAS sheet
+  (the sticking generator keeps its own 21 on-grid ones). Students logged in
+  pick their pool by rudiment or by family. It has no vote buttons, since the
+  rudiments are fixed.
+
+## 2026-10-30 — Masthead, less filler, video grid
+
+- A 15-minute Sticking session logged 10:08 because the screen slept, which
+  stopped the count while the click and the timer ran on, so the calendar task
+  stayed open. Click tools now count on a dark screen or hidden tab, stop while
+  paused, and skip time the computer was asleep. The screen lock came back only
+  on start, so it's now `useScreenWakeLock`, re-asked whenever the page returns,
+  and the metronomes have it too.
+
+- Luke's old Bandzoogle header is back on every page, smaller (see "Masthead"
+  in `CLAUDE.md`). Log In sits at the top right of every page, no longer only
+  on practice pages, and is labelled "Log In" rather than "Log Practice".
+- Filler removed site-wide (labels above titles, intro sentences, Video and
+  Audio subheadings). Page titles shrank to 36px. Tool instructions stayed.
+- Home lost the Services block, its "View Services" button and its intro. The
+  block became `/session-work`, `/live-performance` and `/education`, out of
+  the nav until Luke writes them. Book List is out of the nav too.
+- Video page is a grid of the playlist, read without an API key. 29 of the 34
+  videos YouTube counts appear.
+- Home hero is smaller with no buttons, and the old graphic gave way to a red
+  night shot from `hero-photos-optimized` (Luke mentioned a Drive hero folder,
+  which wasn't found, so that one may get swapped).
+- Text is centered site-wide, Luke's preference. Bio, Credits and Book List stay
+  left as prose. "Logged in as: <first name>" replaces the bare name in the nav.
+
+### Open items / ideas
+- Home page on one screen: still needs the reviews and map moved or shrunk.
+- Add the new student to `netlify/lib/students.mjs`.
+
+## 2026-10-30 — Go-live: lukemarkham.com moves to Netlify
+
+- `public/_redirects` sends the old Bandzoogle pages on: /home, /blog and
+  /misc to the home page, /videos to /video, /store and /beats-sound-packs to
+  /beats. The tab title is "Luke Markham" (it was still "website").
+- `reviews:sync` had been failing because SoundBetter no longer has the
+  `/reviews/<id>/download` link; the id now comes from `data-review-id`. Same
+  numbers, so all 20 reviews on the profile match saved ones. The home page's
+  live read of the profile was failing the same way.
+- HostGator's nameservers went to dns1–dns4.p01.nsone.net. DNS switched within
+  minutes; the Let's Encrypt certificate took about an hour and failed once
+  when provisioned by hand before Netlify's own retry got it. `www` and http
+  forward to https://lukemarkham.com. `lukemarkham.netlify.app` still answers
+  on its own rather than forwarding, and PINs are per address, so anyone who
+  used it enters theirs again.
+
+## 2026-10-29 — Settings remembered per person; Ravi's page moves
+
+- Practice tool settings (rates, lengths, tempo ranges, toggles, session
+  length, new-item interval, the floating metronome...) are saved under the
+  practice PIN and come back on any device (see "Remembered settings" in
+  `CLAUDE.md`). Not saved: anything mid-exercise (scores, the current item).
+  Chord Progressions' types and sound, kept per browser before, carry over
+  as the starting values.
+- Ravi Paranjpe's page is now `/ravi-paranjpe`; `/ravi` forwards there
+  (`formerly` in `netlify/lib/students.mjs`, so the old address isn't listed
+  in a public file). He still needs a PIN.
+
+## 2026-10-29 — Sticking Generator: flams, drags and true rudiments
+
+- Chained stickings can now use flam and drag cells taken from the PAS
+  rudiments (flam, flam tap, flam accent, flam paradiddle, flammed mill,
+  inverted flam tap, pataflafla, drag, drag tap, Lesson 25, ratamacue).
+  About 4 in 10 stickings carry at least one. Rules: grace notes don't count
+  toward "three in a row", a drag can't follow a stroke by its grace hand,
+  no more than two ornaments side by side, at most half the strokes ornamented.
+- 15% of the time (`RUDIMENT_CHANCE`, `src/lib/handStickings.js`) the
+  sticking is a true PAS International Drum Rudiment, played as written on
+  the PAS sheet (pas.org/resources/rudiments), with its own accents, badged
+  "True Rudiment · <name>" and listed with its PAS number. Only rudiments
+  that fit the rate and divide the cycle are picked: 24 entries covering
+  Nos. 1, 5, 6, 16–29, 31–34. Left out: buzz and measured rolls, Single
+  Stroke Four/Seven, Flam Drag, Dragadiddle, Drag Paradiddles and
+  Ratamacues (rhythms the 16th/triplet grid can't hold). Where PAS writes
+  sextuplets or 6/8 (double paradiddle, paradiddle-diddle, flam accent,
+  double drag tap...) they sit on the triplet rate.
+- Notation follows PAS: a flam is a slashed 8th grace note, a drag two
+  beamed 16th grace notes, both slurred, with the grace sticking set in small
+  capitals in front of the stroke.
+- Falling diminished now resolves to I, from Luke's feedback.
+- `npm run reviews:sync` failed with "No reviews on the profile": the
+  SoundBetter parse may need a look.
+
+## 2026-10-25 — Chord Progressions additions
+
+- Rising diminished now resolves back to I (I–♯i°7–ii7–V7–I).
+- New "The Neapolitan" under Tritone subs: ii7–♭IImaj7–Imaj7, major only.
+  Luke isn't sure how common it is in minor, so no minor version for now.
+
+## 2026-10-24 — lukemarkham.com staged on Netlify DNS
+
+- The domain is registered at HostGator (registrar Launchpad.com). Its
+  nameservers still point at Bandzoogle, which serves the old site, so
+  nothing public has changed yet.
+- Netlify DNS zone is set up: the NETLIFY apex/www records, Google Workspace
+  MX (1 ASPMX, 5 ALT1/ALT2, 10 ALT3/ALT4) and an SPF TXT
+  (`v=spf1 include:_spf.google.com ~all`), checked with dig against
+  Netlify's nameservers.
+
+- `/book-list` (under Extras) shows Luke's book reviews Doc the same way.
+- Home page trimmed to hero, Services and SoundBetter: Luke wants it a hub
+  the nav moves people around from, not a one-page site, ideally one screen
+  with no scrolling eventually. Gear Shop and Contact are now their own
+  pages (`/gear-shop`, `/contact`; `/used-gear` goes to `/gear-shop`), and
+  the nav's Beat Store goes straight to `/beats`.
+- New student Ravi at `/ravi` (notes Doc is his practice log, plus his
+  Drive folder).
+
+### Open items / ideas
+- Ravi: a PIN once he picks one.
+- The Gear Shop's Reverb embed is empty because the shop has no listings
+  right now (not a bug).
+- Home page to fit one screen without scrolling (Luke's eventual goal).
+- Go-live, when Luke is ready: add `_redirects` for the old Bandzoogle pages
+  (/home /videos /blog /store /beats-sound-packs /misc; /bio, /credits,
+  /book-list, /contact are pages now, and /about and /used-gear go to /bio
+  and /gear-shop), then set HostGator's
+  nameservers to dns1–dns4.p01.nsone.net and verify site + MX with dig.
+- Feedback acted on: Sight Reading straight feels now name the sound they
+  return to after a solo ("Hi-hats", "Ride", "Bell", or the bossa) instead of
+  "Time" (`RESTATE_MARKS`); the tritone-sub turnaround resolves to I.
+- `/bio` and `/credits` show Luke's Google Docs (`DOC_PAGES` in
+  `netlify/lib/docPages.mjs`, one `doc-page` function, CDN cached 5 minutes),
+  left-aligned; `/about` redirects there. The nav's About is a dropdown
+  (Bio, Credits) and the home page no longer
+  has an About section, at Luke's request.
+
+## 2026-10-19 — Feedback only for Luke; Chord Progressions gets votes
+
+- The thumbs up / down on every practice tool now show only while Luke's
+  PIN is entered (`useCanVote` in `App.jsx`, by the name the PIN lookup
+  returns). The feedback endpoint also requires his PIN on every vote, so
+  students can't post to it (closes the "feedback endpoint has no
+  authentication" item). Reading the feedback stays open: every visitor's
+  generators skip downvoted picks.
+- Chord Progressions has thumbs up / down next to Show Answer and Skip,
+  tool id `chord-progressions`, archive `feedback/chord-progressions-feedback.json`.
+- Sight Reading: the repeat's direction now reads "1st x – 2 feel, 2nd x –
+  in 4" (was "2 feel, walk 2nd x"), from Luke's feedback.
+- The home page client map is now live: `netlify/functions/soundbetter-map.mjs`
+  reads the Mapbox image off Luke's SoundBetter map page and serves it
+  (re-requested in a card-friendly 540×640@2x), cached on Netlify's CDN for a
+  day, so new clients show up within a day. `?part=summary` returns
+  SoundBetter's "Luke has helped N musicians finish N projects in N cities"
+  line, shown above the map (left out if it can't be read).
+- Reviews come live from SoundBetter too (`soundbetter-reviews` function,
+  daily), merged with the saved `src/data/reviews.js`, newest first.
+  `npm run reviews:sync` saves new ones; it added Dr Funk's three from
+  2026-08-28, and Clayton H.'s review now has its full text (the screenshot
+  had cut it off). If SoundBetter can't be read, it
+  (and the dev server) falls back to the April screenshot in
+  `public/soundbetter-map/client-map.png`.
+
+## 2026-10-14 — Practice timers default to 15 minutes
+
+- Every practice tool's session timer now starts at 15 minutes
+  (`DEFAULT_SESSION_MINUTES` in `App.jsx`), including the metronome page
+  and floating metronome, which used to default to off (0).
+- Ear Trainer: each question picks a random tempo from a range (default
+  75–100 BPM, two sliders in the Tempo card; replaces the single tempo and
+  the old ±drift under "New sound each question"). Hard mode and the
+  advanced progressions are on by default.
+- A timed metronome session counted as drums now also asks which kind:
+  Independence, Sticking, Vocab or General, logged as
+  `metronome-drums-independence` / `-sticking` / `-vocab` / `metronome-drums`.
+  Command Calendar's `practice-sync.js` counts each towards its Drum
+  Practice task (and all of them towards the drum hour). Keys stays one
+  category, as the calendar has only Piano Practice.
+- Hero photos: `src/assets/hero-photos/` is now gitignored (originals and
+  zips stay local) and `npm run hero:optimize` writes 2400px WebPs to the
+  committed `src/assets/hero-photos-optimized/`. The two red night shots are
+  in; nothing uses them yet. The zip itself is still in git history from a
+  mistaken commit — Luke chose to leave it.
+
+## 2026-10-13 — Redesign direction: Signal layout, Lab colours
+
+### What changed
+
+- Luke likes Signal's layout, Lab's colours (paper #ebebe8, ink #111,
+  orange #ff4a1c), the "Practice room." name for the tools section and
+  Signal's review treatment (big uppercase quote in the accent colour,
+  "Name · 5 stars on SoundBetter" under it). That combination is a fifth
+  mockup, `/style-lab?v=signal-lab`, still only on `style-mockups`.
+
+### Open items
+
+- Luke to confirm Signal × Lab before it's built into the real site.
+- Hero imagery comes from `src/assets/hero-photos/` (Luke's own photos,
+  currently a zip of two red NYC night shots, untracked), never the
+  photography portfolio. Swap one into Signal × Lab, and commit optimized
+  copies rather than the zip.
+- The mockup branch is checked out in a worktree at `../website-style-mockups`
+  on the machine that made it (dev server: `npx vite --port 5174`).
+
+### Answer stats and timing (Ear Trainer, Chord Progressions)
+
+- Each answer is timed (`useAnswerTimer`): Ear Trainer from the moment the
+  chord being asked about first sounds to Check, held while paused or the
+  tab is hidden; an answer before that chord sounds is untimed. Chord
+  Progressions times each chord from the one before, and the question as
+  a whole. Times show in the Ear Trainer's caption and Recent list.
+- Right/wrong per progression, per chord of it, and (Chord Progressions)
+  per key, kept under the PIN in Netlify Blobs (`answer-stats` store).
+  Misses make a question come up more (up to ~3× for always missed),
+  quick right answers less (~0.7× for the fastest). Revealing or (with a
+  keyboard connected) skipping counts as a miss.
+- "Answers" view on student pages and /practice-stats: % right, typical
+  answer time, and what's been missed most lately. On /practice-stats the
+  switch sits beside the name so the page still fits 1280×800.
+- Chord Progressions weighting was not tried with a real MIDI keyboard
+  (only the Ear Trainer was driven in a browser): Luke to try it.
+
+### Ear Trainer: sus grading, feedback votes
+
+- A dominant answer to a sus chord (G7 or V7 for G13sus) is now correct,
+  2 points: same function, missed colour. Not the reverse: calling a
+  dominant sus stays 1 point, since its third is audible.
+- Thumbs up/down beside the progression name once the answer is up, with
+  the shared feedback dialog. Tool id `ear-training`; archive
+  `feedback/ear-training-feedback.json`.
+- `<PracticeTimer busy>`: the Ear Trainer, Tempo Guessr and Chord
+  Progressions now finish the question in progress when time runs out
+  ("Finishing"), as the PracticeSession tools already did. The metronome
+  still ends on time (no exercise to finish).
+- The practice PIN moved from each tool page into the nav: last item, on
+  practice pages and /practice-stats only (`PRACTICE_PATHS`, built from
+  `practiceToolMenu`). Shows the student's first name with a dot while
+  logging, "Log Practice" otherwise; the menu has the PIN form, My Stats
+  and Change PIN.
+
 ## 2026-10-12 — Metronome sessions count as drums or keys
 
 ### What changed
@@ -21,6 +315,9 @@ either machine. Newest first.
   `tools/install-app.sh` to reach the installed app.
 - Sight Reading feedback 2026-10-12: bossa no longer changes to "Cross
   stick"; later sections go "To ride" / "To hi-hats".
+- Redesign mockups from the Taste folder live on the `style-mockups`
+  branch only (not main): `/style-lab?v=lab|signal|liner|stage`, all in
+  `src/StyleLab.jsx` + `src/styleLab.css`. Luke is choosing a direction.
 
 ### Open items
 

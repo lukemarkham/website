@@ -4,13 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/optimize-photography.mjs",
+    "predev": "node scripts/optimize-photography.mjs && node scripts/optimize-photography.mjs hero",
     "dev": "vite",
-    "prebuild": "node scripts/optimize-photography.mjs",
+    "prebuild": "node scripts/optimize-photography.mjs && node scripts/optimize-photography.mjs hero",
     "build": "vite build",
     "lint": "eslint .",
     "photography:optimize": "node scripts/optimize-photography.mjs",
-    "preview": "vite preview"
+    "hero:optimize": "node scripts/optimize-photography.mjs hero",
+    "preview": "vite preview",
+    "reviews:sync": "node scripts/sync-reviews.mjs"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.0",
