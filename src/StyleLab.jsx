@@ -10,6 +10,7 @@ import windowKid from './assets/photography-optimized/Window Kid.webp'
 import zenRider from './assets/photography-optimized/Zen Rider.webp'
 import juiceGirl from './assets/photography-optimized/Juice Girl.webp'
 import './styleLab.css'
+import { NEW_FONTS, Orbit, Index, Quiet } from './StyleLabNew'
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;800;900&family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600&family=Montserrat:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=Space+Mono&display=swap'
 
@@ -44,6 +45,9 @@ const STYLES = [
   { id: 'liner', label: 'Liner Notes', from: 'Richard Gore / Designer' },
   { id: 'stage', label: 'Stage', from: 'John Mark McMillan / Jazz Sound' },
   { id: 'signal-lab', label: 'Signal × Lab', from: 'SNDWAV layout, lab. colours' },
+  { id: 'orbit', label: 'Orbit', from: 'the Pluto poster' },
+  { id: 'index', label: 'Index', from: 'EVS' },
+  { id: 'quiet', label: 'Quiet', from: 'TURA' },
 ]
 
 function Lab() {
@@ -311,7 +315,7 @@ function Stage() {
 
 const SignalLab = () => <Signal palette="lab" />
 
-const VIEWS = { lab: Lab, signal: Signal, liner: LinerNotes, stage: Stage, 'signal-lab': SignalLab }
+const VIEWS = { lab: Lab, signal: Signal, liner: LinerNotes, stage: Stage, 'signal-lab': SignalLab, orbit: Orbit, index: Index, quiet: Quiet }
 
 export default function StyleLab() {
   const [style, setStyle] = useState(() => {
@@ -323,8 +327,11 @@ export default function StyleLab() {
     const link = document.createElement('link')
     link.rel = 'stylesheet'
     link.href = FONTS
-    document.head.append(link)
-    return () => link.remove()
+    const extra = document.createElement('link')
+    extra.rel = 'stylesheet'
+    extra.href = NEW_FONTS
+    document.head.append(link, extra)
+    return () => { link.remove(); extra.remove() }
   }, [])
 
   useEffect(() => {

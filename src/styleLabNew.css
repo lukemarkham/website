@@ -1,0 +1,199 @@
+/* Orbit, Index, Quiet: see StyleLabNew.jsx. */
+
+.sl-root .sn-stars { letter-spacing: 2px; }
+
+/* ---------- Orbit: paper, ink, one orange, after the Pluto poster ---------- */
+.sl-root .sn-orbit {
+  --paper: #e3dfd8;
+  --ink: #1b1b1b;
+  --orange: #e8501c;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Jost', sans-serif;
+  text-align: center;
+  overflow: hidden;
+  background-image: radial-gradient(rgba(0,0,0,.035) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+.sl-root .sn-orbit-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  max-width: 1180px; margin: 0 auto; padding: 26px 24px;
+  font: 500 11px/1 'IBM Plex Mono', monospace; letter-spacing: .16em; text-transform: uppercase;
+}
+.sl-root .sn-orbit-mark { font: 300 22px/1 'Jost', sans-serif; letter-spacing: .1em; }
+.sl-root .sn-orbit-links { display: flex; gap: 28px; }
+.sl-root .sn-orbit-login { color: var(--orange); }
+.sl-root .sn-orbit-hero { position: relative; max-width: 1180px; margin: 0 auto; padding: 20px 24px 90px; }
+.sl-root .sn-orbit-axis {
+  position: absolute; left: 50%; top: 0; bottom: 30px; width: 1px; background: var(--orange);
+  background-image: repeating-linear-gradient(to bottom, transparent 0 14px, var(--ink) 14px 17px);
+  background-color: var(--orange);
+}
+.sl-root .sn-orbit-dots {
+  position: absolute; left: calc(50% - 330px); top: 40px;
+  display: grid; grid-template-columns: repeat(5, 8px); gap: 12px;
+}
+.sl-root .sn-orbit-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
+.sl-root .sn-orbit-num { position: absolute; left: calc(50% - 336px); top: 150px; font: 200 92px/1 'Jost', sans-serif; }
+.sl-root .sn-orbit-bars { position: absolute; right: calc(50% - 330px); top: 60px; display: grid; gap: 5px; width: 190px; }
+.sl-root .sn-orbit-bars i { height: 3px; background: var(--ink); }
+.sl-root .sn-orbit-bars i:first-child { width: 20%; }
+.sl-root .sn-orbit-system { position: relative; width: 440px; height: 440px; margin: 40px auto 10px; }
+.sl-root .sn-orbit-system img {
+  position: absolute; inset: 70px; width: 300px; height: 300px; object-fit: cover; border-radius: 50%;
+  filter: grayscale(1) brightness(2.6) contrast(1.15);
+}
+.sl-root .sn-orbit-ring { position: absolute; border-radius: 50%; border: 2px dotted var(--orange); }
+.sl-root .sn-orbit-ring-a { inset: 0; }
+.sl-root .sn-orbit-ring-b { inset: 34px; border-color: rgba(232,80,28,.55); clip-path: polygon(0 0, 100% 0, 100% 45%, 0 45%); }
+.sl-root .sn-orbit-sun {
+  position: absolute; z-index: 2; left: calc(50% - 42px); top: 30px; width: 84px; height: 84px; border-radius: 50%;
+  background: var(--orange); mix-blend-mode: multiply;
+}
+.sl-root .sn-orbit-moon { position: absolute; right: 30px; top: 110px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+.sl-root .sn-orbit-meta, .sl-root .sn-orbit-small { font: 500 11px/1.4 'IBM Plex Mono', monospace; letter-spacing: .18em; text-transform: uppercase; }
+.sl-root .sn-orbit-meta { position: relative; background: var(--paper); display: block; width: fit-content; margin: 0 auto; padding: 6px 12px; color: var(--orange); }
+.sl-root .sn-orbit-hero h1 {
+  position: relative; display: block; width: fit-content; background: var(--paper); padding: 0 18px;
+  margin: 10px auto 14px; font: 300 clamp(40px, 6vw, 74px)/1 'Jost', sans-serif; letter-spacing: .02em;
+}
+.sl-root .sn-orbit-line { position: relative; max-width: 520px; margin: 0 auto; font-size: 19px; line-height: 1.45; background: var(--paper); padding: 4px 0; }
+.sl-root .sn-orbit-tag {
+  position: relative; display: flex; width: fit-content; margin-left: auto; margin-right: auto; gap: 10px; align-items: center; margin-top: 34px; background: var(--paper);
+  padding: 4px 10px; font: 500 11px/1 'IBM Plex Mono', monospace; letter-spacing: .2em;
+}
+.sl-root .sn-orbit-ticks { width: 44px; height: 9px; background: repeating-linear-gradient(to bottom, var(--ink) 0 2px, transparent 2px 3.5px); }
+.sl-root .sn-orbit-services {
+  display: grid; grid-template-columns: repeat(4, 1fr); max-width: 1180px; margin: 0 auto;
+  border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+}
+.sl-root .sn-orbit-services > div { position: relative; padding: 38px 22px 34px; }
+.sl-root .sn-orbit-services > div + div { border-left: 1px dotted var(--orange); }
+.sl-root .sn-orbit-dot { position: absolute; left: 50%; top: -6px; width: 11px; height: 11px; margin-left: -6px; border-radius: 50%; background: var(--orange); }
+.sl-root .sn-orbit-services h3 { margin: 12px 0 8px; font: 500 20px/1.2 'Jost', sans-serif; }
+.sl-root .sn-orbit-services p { font-size: 15px; line-height: 1.5; opacity: .75; }
+.sl-root .sn-orbit-reviews { max-width: 760px; margin: 0 auto; padding: 80px 24px 130px; }
+.sl-root .sn-orbit-reviews .sn-orbit-small { color: var(--orange); }
+.sl-root .sn-orbit-reviews figure { margin: 46px 0 0; }
+.sl-root .sn-orbit-reviews blockquote { font: 300 clamp(22px, 2.6vw, 30px)/1.35 'Jost', sans-serif; }
+.sl-root .sn-orbit-reviews figcaption { margin-top: 14px; font: 500 12px/1 'IBM Plex Mono', monospace; letter-spacing: .14em; text-transform: uppercase; }
+.sl-root .sn-orbit-reviews .sn-stars { color: var(--orange); }
+
+/* ---------- Index: black, one yellow, numbered lists, after EVS ---------- */
+.sl-root .sn-index {
+  --bg: #0d0d0d;
+  --panel: #161616;
+  --yellow: #f6c21c;
+  --text: #e9e9e9;
+  min-height: 100vh; padding: 36px 24px 110px; background: var(--bg); color: var(--text);
+  font-family: 'Jost', sans-serif;
+}
+.sl-root .sn-index-frame { max-width: 1180px; margin: 0 auto; background: var(--panel); box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+.sl-root .sn-index-nav {
+  display: flex; align-items: center; gap: 40px; padding: 22px 34px;
+  font: 500 11px/1 'Jost', sans-serif; letter-spacing: .14em; text-transform: uppercase;
+}
+.sl-root .sn-index-mark { display: grid; grid-template-columns: 16px auto; grid-template-rows: repeat(3, 3px); gap: 3px 8px; align-items: center; }
+.sl-root .sn-index-mark i { height: 3px; background: var(--text); }
+.sl-root .sn-index-mark i:nth-child(2) { width: 70%; }
+.sl-root .sn-index-mark b { grid-column: 2; grid-row: 1 / 4; font-size: 8px; line-height: 1.1; color: var(--yellow); }
+.sl-root .sn-index-links { display: flex; gap: 28px; }
+.sl-root .sn-index-links a.on { color: var(--yellow); box-shadow: 0 10px 0 -8px var(--yellow); }
+.sl-root .sn-index-right { margin-left: auto; }
+.sl-root .sn-index-hero {
+  position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 520px;
+  padding: 50px 34px; background-size: cover; background-position: center 62%;
+}
+.sl-root .sn-index-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(14,14,14,.94) 30%, rgba(14,14,14,.55)); }
+.sl-root .sn-index-hero::after { content: ''; position: absolute; left: 0; top: 70px; width: 8px; height: 290px; background: var(--yellow); }
+.sl-root .sn-index-hero { filter: none; }
+.sl-root .sn-index-hero-copy { position: relative; max-width: 560px; padding-left: 30px; }
+.sl-root .sn-index-count { font: 600 20px/1 'Jost', sans-serif; color: var(--text); }
+.sl-root .sn-index-count sup { margin-left: 4px; font-size: 10px; color: var(--yellow); }
+.sl-root .sn-index-hero h1 { margin: 26px 0 28px; font: 600 clamp(44px, 6vw, 76px)/1.02 'Jost', sans-serif; color: var(--yellow); }
+.sl-root .sn-index-sub { font-size: 17px; line-height: 1.55; color: #bdbdbd; max-width: 430px; }
+.sl-root .sn-index-card { position: relative; display: flex; flex-direction: column; width: 190px; height: 250px; padding: 24px; background: var(--yellow); color: #111; }
+.sl-root .sn-index-card span { font: 600 42px/1 'Jost', sans-serif; }
+.sl-root .sn-index-card p { margin-top: auto; font-size: 14px; line-height: 1.35; }
+.sl-root .sn-index-card b { align-self: flex-end; margin-top: 10px; font-size: 22px; }
+.sl-root .sn-index-list { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; padding: 90px 64px; border-top: 1px solid #262626; }
+.sl-root .sn-index-list ol { list-style: none; padding: 0; margin: 0; }
+.sl-root .sn-index-list li { display: grid; grid-template-columns: 48px 1fr; padding: 15px 0; border-bottom: 1px solid #262626; font-size: 19px; font-weight: 500; }
+.sl-root .sn-index-list li span { font-size: 12px; color: #777; padding-top: 5px; }
+.sl-root .sn-index-list li em { grid-column: 2; margin-top: 4px; font-style: normal; font-size: 14px; font-weight: 400; color: #8a8a8a; }
+.sl-root .sn-index-heading p { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8a8a8a; }
+.sl-root .sn-index-heading h2 { margin: 16px 0 22px; font: 600 clamp(48px, 6vw, 80px)/1 'Jost', sans-serif; color: var(--yellow); }
+.sl-root .sn-index-reviews { position: relative; display: grid; grid-template-columns: 60px 1fr; gap: 50px; padding: 90px 64px 100px; border-top: 1px solid #262626; overflow: hidden; }
+.sl-root .sn-index-ghost { position: absolute; left: 40px; top: 30px; font: 600 120px/1 'Jost', sans-serif; color: transparent; -webkit-text-stroke: 1px #2f2f2f; }
+.sl-root .sn-index-rail { position: relative; display: grid; align-content: center; gap: 18px; font-size: 12px; color: #777; border-right: 1px solid #333; }
+.sl-root .sn-index-rail .on { color: var(--yellow); box-shadow: 30px 8px 0 -7px var(--yellow); }
+.sl-root .sn-index-reviews h2 { position: relative; font: 600 34px/1.1 'Jost', sans-serif; color: var(--yellow); }
+.sl-root .sn-index-reviews blockquote { margin-top: 24px; max-width: 720px; font-size: 22px; line-height: 1.5; font-weight: 300; }
+.sl-root .sn-index-who { margin-top: 18px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #9a9a9a; }
+.sl-root .sn-index-who .sn-stars { color: var(--yellow); }
+.sl-root .sn-index-foot { display: flex; justify-content: space-between; padding: 22px 34px; border-top: 1px solid #262626; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8a8a8a; }
+
+/* ---------- Quiet: soft charcoal, one big centred word, after TURA ---------- */
+.sl-root .sn-quiet {
+  --bg: #1c1d20;
+  --text: #e6e6e6;
+  --dim: #8b8c90;
+  background: #2a2b2f; color: var(--text); font-family: 'Jost', sans-serif; text-align: center;
+  padding: 40px 24px 110px; display: grid; gap: 40px;
+}
+.sl-root .sn-quiet-screen {
+  position: relative; max-width: 1180px; width: 100%; margin: 0 auto; min-height: 560px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 90px 80px;
+  background: radial-gradient(ellipse at 50% 30%, #2b2c31, var(--bg) 70%);
+  box-shadow: 0 30px 70px rgba(0,0,0,.45); overflow: hidden;
+}
+.sl-root .sn-quiet-hero { min-height: 640px; }
+.sl-root .sn-quiet-photo {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 70%;
+  opacity: .32; mix-blend-mode: screen; -webkit-mask-image: linear-gradient(to bottom, transparent 30%, #000 85%); mask-image: linear-gradient(to bottom, transparent 30%, #000 85%);
+}
+.sl-root .sn-quiet-nav { position: absolute; top: 30px; left: 34px; right: 34px; display: flex; justify-content: space-between; align-items: flex-start; }
+.sl-root .sn-quiet-mark { font: 700 14px/1 'Jost', sans-serif; letter-spacing: .1em; text-align: left; }
+.sl-root .sn-quiet-links { display: flex; gap: 30px; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+.sl-root .sn-quiet-social { position: absolute; left: 36px; bottom: 40px; display: grid; gap: 14px; }
+.sl-root .sn-quiet-social i { width: 9px; height: 9px; border-radius: 2px; background: var(--dim); }
+.sl-root .sn-quiet-scroll { position: absolute; right: 34px; bottom: 40px; writing-mode: vertical-rl; font-size: 9px; letter-spacing: .3em; color: var(--dim); }
+.sl-root .sn-quiet-scroll::after { content: ''; display: block; width: 1px; height: 40px; margin: 14px auto 0; background: var(--dim); }
+.sl-root .sn-quiet-title { position: relative; }
+.sl-root .sn-quiet-small { font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
+.sl-root .sn-quiet-title .sn-quiet-small:first-child { text-align: left; margin-left: 6px; }
+.sl-root .sn-quiet-right { text-align: right; margin-top: 10px; }
+.sl-root .sn-quiet-title h1 {
+  margin: 8px 0 0; font: 600 clamp(52px, 9vw, 128px)/.95 'Jost', sans-serif; letter-spacing: .01em;
+  text-shadow: 0 24px 40px rgba(0,0,0,.6);
+}
+.sl-root .sn-quiet-index { position: absolute; left: 24px; bottom: 18px; font: 600 64px/1 'Jost', sans-serif; color: rgba(255,255,255,.05); }
+.sl-root .sn-quiet-screen > h2 { max-width: 760px; font: 600 clamp(28px, 3.4vw, 42px)/1.2 'Jost', sans-serif; letter-spacing: .01em; }
+.sl-root .sn-quiet-services { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 60px; width: 100%; }
+.sl-root .sn-quiet-services > div { padding: 30px 18px; background: rgba(255,255,255,.03); box-shadow: 0 14px 30px rgba(0,0,0,.35); }
+.sl-root .sn-quiet-services h3 { font: 600 13px/1.2 'Jost', sans-serif; letter-spacing: .16em; text-transform: uppercase; }
+.sl-root .sn-quiet-services p { margin-top: 12px; font-size: 14px; line-height: 1.55; color: var(--dim); }
+.sl-root .sn-quiet-screen > blockquote { max-width: 780px; margin-top: 28px; font: 400 clamp(22px, 2.6vw, 30px)/1.45 'Jost', sans-serif; }
+.sl-root .sn-quiet-who { margin-top: 20px; font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+.sl-root .sn-quiet-who .sn-stars { color: #e0412e; }
+.sl-root .sn-quiet-button {
+  margin-top: 44px; padding: 14px 30px; background: #232428; box-shadow: 0 10px 24px rgba(0,0,0,.45);
+  font-size: 10px; letter-spacing: .24em; text-transform: uppercase;
+}
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  .sl-root .sn-orbit-links, .sl-root .sn-index-links, .sl-root .sn-quiet-links { display: none; }
+  .sl-root .sn-orbit-dots, .sl-root .sn-orbit-num, .sl-root .sn-orbit-bars { display: none; }
+  .sl-root .sn-orbit-system { width: 300px; height: 300px; }
+  .sl-root .sn-orbit-system img { inset: 50px; width: 200px; height: 200px; }
+  .sl-root .sn-orbit-sun { width: 60px; height: 60px; left: calc(50% - 30px); top: 22px; }
+  .sl-root .sn-orbit-services, .sl-root .sn-quiet-services { grid-template-columns: 1fr 1fr; }
+  .sl-root .sn-index { padding: 0 0 110px; }
+  .sl-root .sn-index-hero { flex-direction: column; align-items: flex-start; gap: 30px; padding: 40px 20px; }
+  .sl-root .sn-index-list, .sl-root .sn-index-reviews { grid-template-columns: 1fr; padding: 60px 24px; }
+  .sl-root .sn-index-rail { display: none; }
+  .sl-root .sn-quiet { padding: 0 0 110px; gap: 0; }
+  .sl-root .sn-quiet-screen { padding: 90px 22px; box-shadow: none; }
+}
