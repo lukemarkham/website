@@ -190,7 +190,6 @@ export function Quiet() {
 
       <header className="sn-quiet-title">
         <p className="sn-quiet-small sn-quiet-meta">{META}</p>
-        <h1 className="sn-quiet-line">{HEADLINE}</h1>
       </header>
 
       <section className="sn-quiet-services">

@@ -156,7 +156,7 @@
 .sl-root .sn-quiet-masthead .site-nav { margin-bottom: 0; }
 .sl-root .sn-quiet-title { position: relative; align-self: center; max-width: 820px; padding: 2vh 0; }
 .sl-root .sn-quiet-small { font-size: 10px; letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
-.sl-root .sn-quiet-meta { margin-bottom: 2.6vh; }
+.sl-root .sn-quiet-meta { margin: 0; }
 .sl-root .sn-quiet-line { font: 500 clamp(28px, min(3.6vw, 5.4vh), 50px)/1.18 'Jost', sans-serif; letter-spacing: .005em; text-shadow: 0 18px 36px rgba(0,0,0,.55); }
 .sl-root .sn-quiet-services {
   position: relative; display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; max-width: 1080px;
