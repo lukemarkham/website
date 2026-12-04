@@ -3,6 +3,28 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-12-01 — New home page (Quiet) is live
+
+- Luke picked the Quiet direction and refined it on `style-mockups`; it's
+  now the real home page: one desktop screen, no scrolling. The site's own
+  masthead (Megrim name, slashed menu), the client map as a dotted world in
+  the page's colours with a red dot per client city, the four services
+  (Live Performance now "for live club dates, tours, and events"), the
+  rotating reviews with arrows beside them, and "Work with Luke" to /contact.
+  Removed along the way at his request: the tagline, the role line, and the
+  template filler (corner marks, section numbers, scroll cue).
+- `soundbetter-map.mjs` answers `?part=pins` too. The old map card, review
+  card and hero CSS are gone.
+- Checked in headless Chrome at 1280×720, 1366×768, 1440×900, 1920×1080
+  (no scrolling) and phone width. Not yet seen against the live
+  SoundBetter function (the dev server uses the saved pins).
+- Open: the other pages still have the old look (near-black with olive and
+  cream). Next is a site-wide pass so they match: charcoal, Jost, red
+  accents, mocked up first. The masthead also sits higher on Home than on
+  other pages.
+- **Start the next session here:** Luke deferred the site-wide pass and asked
+  to begin with it next time. Mock up Bio, Video and the Metronome first.
+
 ## 2026-12-01 — Reviews in random order
 
 - The home page review gallery shuffles the reviews on every visit instead
@@ -11,6 +33,12 @@ either machine. Newest first.
   places after the first, so the review on screen doesn't change.
 - Confirmed the 2026-11-30 practice journal push deployed (live bundle has
   Session Notes, journal function answers).
+- Three new redesign mockups on `style-mockups` (merged up to date with
+  main): `/style-lab?v=orbit` (Pluto poster: paper, orange orbit lines,
+  B&W night photo in a circle), `?v=index` (EVS: black, yellow, numbered
+  service list) and `?v=quiet` (TURA: soft charcoal, huge centred name,
+  the red photo as the only colour). Code in `src/StyleLabNew.jsx` and
+  `src/styleLabNew.css`. Waiting on Luke's pick.
 - `src/lib/independence.js` still has its uncommitted edits from earlier.
 
 ## 2026-11-30 — Practice journal

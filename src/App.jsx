@@ -3,6 +3,9 @@ import { BrowserRouter, Routes, Route, Link, Navigate, useParams, useLocation, u
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { photographyShots } from './data/photography'
 import { reviews } from './data/reviews'
+import { WORLD_DOTS } from './data/worldDots'
+import homePhoto from './assets/hero-photos-optimized/IMG_20230805_203444.webp'
+import './home.css'
 import { PROGRESSION_LEVELS, progressions } from './data/progressions'
 import { arrangementToMidi, midiFilename } from './lib/midi'
 
@@ -72,7 +75,6 @@ const YOUTUBE_PLAYLIST_ID = 'PLb3uq0jpJ8q-KEpFbTwJdOXcoNcaZoneA'
 const SPOTIFY_PLAYLIST_ID = '63XW9ECd3X1hKJIMR0T7fr'
 const SOUNDBETTER_MAP_URL = 'https://soundbetter.com/profiles/45761-luke-markham/map'
 const SOUNDBETTER_MAP_IMAGE = '/.netlify/functions/soundbetter-map'
-const SOUNDBETTER_MAP_FALLBACK = '/soundbetter-map/client-map.png'
 const REVERB_SHOP_SLUG = import.meta.env.VITE_REVERB_SHOP_SLUG || 'lukes-gear-emporium-220'
 const REVERB_SHOP_URL = import.meta.env.VITE_REVERB_SHOP_URL || `https://reverb.com/shop/${REVERB_SHOP_SLUG}`
 const REVERB_EMBED_SCRIPT_URL = 'https://d1g5417jjjo7sf.cloudfront.net/assets/embed/reverb.js'
@@ -658,171 +660,99 @@ function useReviews() {
   return all
 }
 
+// Home: one desktop screen, no scrolling (src/home.css). The masthead goes
+// everywhere else; below it the client map, the services and the reviews.
+
 function ReviewGallery() {
   const reviews = useReviews()
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [isReviewVisible, setIsReviewVisible] = useState(true)
-  const transitionTimeoutRef = useRef(null)
-  const totalReviews = reviews.length
-  const currentReview = reviews[currentIndex]
-
-  function getReviewSizeClass(quote) {
-    if (quote.length > 240) return 'is-compact'
-    if (quote.length > 150) return 'is-medium'
-    return 'is-large'
-  }
-
-  const showReview = useCallback((nextIndex) => {
-    if (nextIndex === currentIndex) {
-      return
-    }
-
-    if (transitionTimeoutRef.current) {
-      window.clearTimeout(transitionTimeoutRef.current)
-    }
-
-    setIsReviewVisible(false)
-    transitionTimeoutRef.current = window.setTimeout(() => {
-      setCurrentIndex(nextIndex)
-      setIsReviewVisible(true)
-      transitionTimeoutRef.current = null
-    }, 180)
-  }, [currentIndex])
-
+  const [index, setIndex] = useState(0)
+  const [paused, setPaused] = useState(false)
+  const total = reviews.length
   useEffect(() => {
-    if (totalReviews <= 1) {
-      return
-    }
-
-    const intervalId = window.setInterval(() => {
-      showReview((currentIndex + 1) % totalReviews)
-    }, 8000)
-
-    return () => {
-      window.clearInterval(intervalId)
-      if (transitionTimeoutRef.current) {
-        window.clearTimeout(transitionTimeoutRef.current)
-      }
-    }
-  }, [currentIndex, showReview, totalReviews])
-
-  if (totalReviews === 0) {
-    return (
-      <div className="review-stage surface-card">
-        <blockquote className="review-quote is-medium is-visible">
-          Reviews will appear here soon.
-        </blockquote>
-      </div>
-    )
-  }
-
+    if (paused || total < 2) return undefined
+    const id = window.setInterval(() => setIndex((i) => (i + 1) % total), 8000)
+    return () => window.clearInterval(id)
+  }, [paused, total, index])
+  if (total === 0) return null
+  const go = (step) => setIndex((i) => (i + step + total) % total)
   return (
-    <div className="review-stage surface-card">
-      <div className={`review-stars${isReviewVisible ? ' is-visible' : ''}`} aria-label={`${currentReview.stars} star review`}>
-        {'★'.repeat(currentReview.stars)}
+    <div className="home-gallery" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <button type="button" className="home-arrow" onClick={() => go(-1)} aria-label="Previous review">←</button>
+      <div className="home-slides">
+        {reviews.map((review, i) => (
+          <figure key={review.id} className={i === index ? 'is-on' : ''} aria-hidden={i !== index}>
+            <blockquote className={review.quote.length > 220 ? 'is-long' : ''}>{review.quote}</blockquote>
+            <figcaption><span className="home-stars" aria-label="5 stars">★★★★★</span> {review.source}</figcaption>
+          </figure>
+        ))}
       </div>
-      <blockquote className={`review-quote ${getReviewSizeClass(currentReview.quote)}${isReviewVisible ? ' is-visible' : ''}`}>
-        {currentReview.quote}
-      </blockquote>
-      <p className={`review-source${isReviewVisible ? ' is-visible' : ''}`}>
-        {currentReview.source}
-      </p>
-
-      {totalReviews > 1 ? (
-        <div className="review-controls">
-          <button
-            type="button"
-            className="review-control"
-            onClick={() => showReview((currentIndex - 1 + totalReviews) % totalReviews)}
-            aria-label="Previous review"
-          >
-            Prev
-          </button>
-          <div className="review-dots" aria-label="Review gallery position">
-            {reviews.map((review, index) => (
-              <button
-                key={review.id}
-                type="button"
-                className={`review-dot${index === currentIndex ? ' is-active' : ''}`}
-                onClick={() => showReview(index)}
-                aria-label={`Show review ${index + 1}`}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            className="review-control"
-            onClick={() => showReview((currentIndex + 1) % totalReviews)}
-            aria-label="Next review"
-          >
-            Next
-          </button>
-        </div>
-      ) : null}
+      <button type="button" className="home-arrow" onClick={() => go(1)} aria-label="Next review">→</button>
     </div>
   )
 }
 
-// SoundBetter's "Luke has helped … musicians" line, read with the map; left
-// out if it can't be had (and on the dev server, which has no functions).
-function useClientMapSummary() {
-  const [summary, setSummary] = useState(null)
+// The SoundBetter client map, drawn in the site's colours: a dotted world
+// (src/data/worldDots.js) with a red dot per client city, bigger where there
+// are more. Pins and the "has helped" line come from
+// netlify/functions/soundbetter-map.mjs (?part=pins), refreshed daily; the
+// dev server has no functions, so it shows this copy from 2026-12-01.
+const SAVED_CLIENT_PINS = [[-74,40],[-74,40],[-74,40],[-74,40],[-74,40],[-74,40],[-74,40],[-73,40],[-73,40],[-73,40],[-73,40],[-73,40],[-73,40],[-118,34],[-118,34],[-118,34],[-118,34],[-118,34],[13,52],[13,52],[9,48],[72,19],[17,59],[144,-37],[139,35],[103,1],[0,51],[-97,35],[-95,37],[-81,36],[-46,-23],[-122,45],[-122,37],[-116,33]]
+const SAVED_CLIENT_SUMMARY = 'Luke has helped 65 musicians finish 203 projects in 34 cities on SoundBetter'
+
+function useClientPins() {
+  const [data, setData] = useState({ pins: SAVED_CLIENT_PINS, summary: SAVED_CLIENT_SUMMARY })
   useEffect(() => {
     let cancelled = false
-    fetch(`${SOUNDBETTER_MAP_IMAGE}?part=summary`)
+    fetch(`${SOUNDBETTER_MAP_IMAGE}?part=pins`)
       .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!cancelled && typeof data?.summary === 'string') setSummary(data.summary)
+      .then((json) => {
+        if (!cancelled && Array.isArray(json?.pins) && json.pins.length > 0) {
+          setData({ pins: json.pins, summary: json.summary ?? SAVED_CLIENT_SUMMARY })
+        }
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [])
-  return summary
+  return data
 }
 
-function ClientMapSection() {
-  const summary = useClientMapSummary()
+function ClientMap() {
+  const { pins, summary } = useClientPins()
+  const { step, top, left, rows } = WORLD_DOTS
+  const cities = new Map()
+  for (const [lng, lat] of pins) {
+    const key = `${lng},${lat}`
+    cities.set(key, { lng, lat, count: (cities.get(key)?.count ?? 0) + 1 })
+  }
   return (
-    <a
-      className="map-card surface-card"
-      href={SOUNDBETTER_MAP_URL}
-      target="_blank"
-      rel="noreferrer"
-    >
-      {summary ? <p className="map-card-summary">{summary}</p> : null}
-      <div className="map-card-media">
-        {/* The live map from SoundBetter (netlify/functions/soundbetter-map.mjs),
-            or the saved screenshot where functions don't run, as on the dev server. */}
-        <img
-          className="map-card-image"
-          src={SOUNDBETTER_MAP_IMAGE}
-          alt="Map of Luke's SoundBetter clients"
-          onError={(event) => {
-            if (!event.currentTarget.src.endsWith(SOUNDBETTER_MAP_FALLBACK)) event.currentTarget.src = SOUNDBETTER_MAP_FALLBACK
-          }}
-        />
-      </div>
+    <a className="home-map" href={SOUNDBETTER_MAP_URL} target="_blank" rel="noreferrer" aria-label={summary}>
+      <svg viewBox={`-1 -1 ${rows[0].length + 1} ${rows.length + 1}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        {rows.map((row, y) => [...row].map((cell, x) => (cell === '1' ? <circle key={`${x}-${y}`} cx={x} cy={y} r=".32" className="home-land" /> : null)))}
+        {[...cities.values()].map(({ lng, lat, count }) => {
+          const x = ((lng < left ? lng + 360 : lng) - left) / step
+          const y = (top - lat) / step
+          const r = 0.55 + Math.sqrt(count) * 0.42
+          return (
+            <g key={`${lng},${lat}`}>
+              <circle cx={x} cy={y} r={r * 2.4} className="home-pin-glow" />
+              <circle cx={x} cy={y} r={r} className="home-pin" />
+            </g>
+          )
+        })}
+      </svg>
+      <p className="home-small">{summary.replace(/ on SoundBetter$/, '')}</p>
     </a>
   )
 }
 
-function SoundBetterSection() {
-  return (
-    <section id="soundbetter" className="surface-panel" style={sectionStyle}>
-      <div className="soundbetter-grid">
-        <div className="soundbetter-column">
-          <ReviewGallery />
-        </div>
-
-        <div className="soundbetter-column">
-          <ClientMapSection />
-        </div>
-      </div>
-    </section>
-  )
-}
+const HOME_SERVICES = [
+  { title: 'Session Drumming', text: 'Remote and in-person tracking, parts shaped around the song.' },
+  { title: 'Production & Editing', text: 'Arrangement, editing and programming for artists and producers.' },
+  { title: 'Private Lessons', text: 'Stronger time, better feel, a more musical approach to the kit.' },
+  { title: 'Live Performance', text: 'Prepared, adaptable drumming for live club dates, tours, and events.' },
+]
 
 function appendScript(src) {
   return new Promise((resolve, reject) => {
@@ -898,15 +828,22 @@ function ReverbShopSection() {
 
 function HomePage() {
   return (
-    <div style={pageShellStyle}>
-      <SiteNav />
-
-      <section className="hero-shell surface-panel" style={{ ...sectionStyle, padding: 'clamp(32px, 5vw, 60px)', marginBottom: '28px' }}>
-        <div style={metaStyle}>Freelance Musician • Drummer • Producer</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(28px, 3.6vw, 44px)', lineHeight: 1.08, maxWidth: '620px', margin: 0 }}>Drums, production, and musical support for artists who care about the details.</h1>
+    <div className="home-page">
+      <img className="home-photo" src={homePhoto} alt="" />
+      <div className="home-masthead"><SiteNav /></div>
+      <ClientMap />
+      <section className="home-services">
+        {HOME_SERVICES.map((service) => (
+          <div key={service.title}>
+            <h2>{service.title}</h2>
+            <p>{service.text}</p>
+          </div>
+        ))}
       </section>
-
-      <SoundBetterSection />
+      <section className="home-reviews">
+        <ReviewGallery />
+        <Link className="home-button" to="/contact">Work with Luke</Link>
+      </section>
     </div>
   )
 }
