@@ -3,6 +3,32 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-12-04 — Site-wide Quiet pass, mocked up on `style-mockups`
+
+- Every page now takes Home's look, on `style-mockups` only (not main, not
+  live): charcoal with Home's soft top glow, Jost for all text (Megrim name
+  and Roboto Mono menu unchanged), red as the only colour. Done through the
+  theme variables in `App.css`, so it reaches every page, not just the three
+  mocked up.
+- The big bordered panel around each page is gone; content sits on the
+  charcoal like Home. The masthead and Log In sit where they do on Home.
+- Page titles are Home's spaced capitals (`.page-title`; the inline
+  `titleStyle` is gone). Labels are small tracked caps; checkbox labels
+  are plain sentence case. Buttons are Home's "Work with Luke" block
+  (primary) or a thin outline (secondary). Sliders are a thin grey line
+  with a round thumb; selected chips and checkboxes are red.
+- Bio and Credits are prose straight on the page (700px measure), their
+  headings in tracked caps. Video is thumbnails with a dim caption, no
+  boxes. Contact's "Email Me" is a button.
+- Checked in headless Chrome at 1440 wide on Bio, Credits, Video, Contact,
+  Metronome, Sight Reading, Sticking, Ear Trainer, and Home (unchanged), plus
+  the Metronome at phone width. Not yet seen: student pages, Practice Stats,
+  Journal, Beat Store, the floating metronome, the session dialogs, and
+  whether the Ear Trainer's fixed-height panel (`.ear-panel`) still fits
+  with the shell's top padding gone.
+- Open: Luke to look (worktree `../website-style-mockups`, `npx vite --port
+  5174`) and say what to change before it's merged into main.
+
 ## 2026-12-01 — New home page (Quiet) is live
 
 - Luke picked the Quiet direction and refined it on `style-mockups`; it's

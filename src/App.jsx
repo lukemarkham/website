@@ -129,26 +129,15 @@ const pageShellStyle = {
   width: '100%',
   maxWidth: '1180px',
   margin: '0 auto',
-  padding: 'clamp(24px, 4vw, 56px)',
+  padding: '0 clamp(24px, 4vw, 56px) clamp(24px, 4vw, 56px)',
   boxSizing: 'border-box',
   textAlign: 'center',
 }
 
+// Content sits straight on the page's charcoal, as on Home.
 const sectionStyle = {
   marginBottom: '22px',
-  padding: 'clamp(24px, 3vw, 38px)',
-  border: '1px solid var(--surface-border)',
-  borderRadius: '10px',
-  background: 'var(--surface)',
-  boxShadow: 'var(--surface-shadow)',
-  backdropFilter: 'blur(18px)',
-}
-
-const titleStyle = {
-  fontSize: 'clamp(42px, 8vw, 86px)',
-  lineHeight: 0.92,
-  letterSpacing: 0,
-  margin: '0 0 20px',
+  padding: 'clamp(16px, 2vw, 24px) 0',
 }
 
 const introStyle = {
@@ -173,10 +162,9 @@ const mutedTextStyle = {
 
 const cardStyle = {
   padding: '26px',
-  borderRadius: '10px',
+  borderRadius: '4px',
   border: '1px solid var(--surface-border)',
   background: 'var(--card-surface)',
-  boxShadow: '0 16px 44px rgba(0, 0, 0, 0.26)',
 }
 
 const buttonRowStyle = {
@@ -875,8 +863,8 @@ function PhotographyPage() {
     <div style={{ ...pageShellStyle, maxWidth: '1280px' }}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(30px, 4vw, 44px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Photography</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Photography</h1>
 
         {photographyShots.length > 0 ? (
           <div className="photo-grid">
@@ -1260,8 +1248,8 @@ function TempoGuessrPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Tempo Guessr</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Tempo Guessr</h1>
 
         <PracticeTimer tool="tempo-guessr" busy={roundActive} />
 
@@ -2097,8 +2085,8 @@ function MetronomePage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Metronome</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Metronome</h1>
 
         <div className="metronome-transport surface-card">
           <div className="metronome-tempo">
@@ -3304,8 +3292,8 @@ function FillGeneratorPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Fill Generator</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Fill Generator</h1>
 
         <div className="sticking-toolbar">
           <div className="control-card">
@@ -3669,8 +3657,8 @@ function StickingGeneratorPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Sticking Generator</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Sticking Generator</h1>
 
         <div className="sticking-toolbar">
           <div className="control-card">
@@ -3949,8 +3937,8 @@ function RudimentsPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Rudiments</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Rudiments</h1>
 
         <div className="sticking-toolbar rudiment-toolbar">
           <div className="control-card">
@@ -4096,8 +4084,8 @@ function IndependencePage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Independence</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Independence</h1>
 
         <div className="sticking-toolbar independence-toolbar">
           <div className="control-card">
@@ -4580,8 +4568,8 @@ function SightReadingPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Sight Reading</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Sight Reading</h1>
 
         <div className="sticking-toolbar">
           <div className="control-card">
@@ -4724,8 +4712,8 @@ function BeatsPage() {
     <div style={{ ...pageShellStyle, maxWidth: '1320px' }}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Beat Store</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Beat Store</h1>
 
         <div className="embed-shell">
           <iframe
@@ -4769,8 +4757,8 @@ function VideoPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(30px, 4vw, 44px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Video</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Video</h1>
 
         {status === 'ready' ? (
           <div className="video-portfolio">
@@ -4819,8 +4807,8 @@ function AudioPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(30px, 4vw, 44px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)', marginBottom: '28px' }}>Audio</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Audio</h1>
 
         <div className="embed-shell">
           <iframe
@@ -4838,7 +4826,7 @@ function AudioPage() {
   )
 }
 
-const CONFETTI_COLORS = ['#8f9d78', '#b88a5a', '#d4c7a1', '#f6edd8', '#7fbf7a', '#7f8b9b']
+const CONFETTI_COLORS = ['#e0412e', '#ff6a55', '#e6e6e6', '#f2f2f2', '#8b8c90', '#5a5b61']
 
 // Fires from whichever chord chip came back correct, so the celebration lands
 // where the eye already is.
@@ -6357,8 +6345,8 @@ function ChordProgressionsPage() {
         />
       ) : null}
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' , marginBottom: '28px' }}>Chord Progressions</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title" style={{ marginBottom: '28px' }}>Chord Progressions</h1>
 
         <div className="twofive-layout">
           <div className="twofive-main">
@@ -7286,9 +7274,9 @@ function PracticeStatsPage() {
   return (
     <div style={pageShellStyle}>
       <SiteNav />
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(20px, 3vw, 30px)' }}>
+      <section className="surface-panel" style={sectionStyle}>
         <div className="practice-stats-heading">
-          <h1 style={{ ...titleStyle, fontSize: 'clamp(30px, 4vw, 42px)', marginBottom: '16px' }}>{person ? person.name : 'Your Practice'}</h1>
+          <h1 className="page-title" style={{ marginBottom: '16px' }}>{person ? person.name : 'Your Practice'}</h1>
           {person && hasAnswers ? <PracticeStatsSwitch view={view} onViewChange={setView} className="is-placed" /> : null}
         </div>
         {person ? null : <PracticePin />}
@@ -7402,9 +7390,9 @@ function PracticeJournalPage() {
   return (
     <div style={pageShellStyle}>
       <SiteNav />
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(20px, 3vw, 30px)' }}>
+      <section className="surface-panel" style={sectionStyle}>
         <div style={metaStyle}>Practice Journal</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(30px, 4vw, 42px)', marginBottom: '16px' }}>
+        <h1 className="page-title" style={{ marginBottom: '16px' }}>
           {state.status === 'ready' ? state.name : person ? '\u00a0' : 'Your Journal'}
         </h1>
         {people?.length ? (
@@ -7520,9 +7508,9 @@ function StudentPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
+      <section className="surface-panel" style={sectionStyle}>
         <div style={metaStyle}>Lesson Notes</div>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>
+        <h1 className="page-title">
           {state.status === 'ready' ? state.name : '\u00a0'}
         </h1>
 
@@ -7625,8 +7613,8 @@ function DocPage({ page, title }) {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>{title}</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title">{title}</h1>
 
         <div className="surface-card student-notes-card doc-page-card" style={cardStyle}>
           {state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
@@ -7662,8 +7650,8 @@ function ServicePage({ service }) {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>{service.title}</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title">{service.title}</h1>
         {service.copy.map((paragraph) => (
           <p style={{ ...mutedTextStyle, maxWidth: '680px', margin: '0 auto 20px' }} key={paragraph}>{paragraph}</p>
         ))}
@@ -7682,9 +7670,9 @@ function ContactPage() {
     <div style={pageShellStyle}>
       <SiteNav />
 
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>Contact</h1>
-        <a className="text-link" href="mailto:luke@lukemarkham.com">Email Me</a>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title">Contact</h1>
+        <a className="primary-button" style={{ display: 'inline-block' }} href="mailto:luke@lukemarkham.com">Email Me</a>
       </section>
     </div>
   )
@@ -7694,8 +7682,8 @@ function NotFoundPage() {
   return (
     <div style={pageShellStyle}>
       <SiteNav />
-      <section className="surface-panel" style={{ ...sectionStyle, padding: 'clamp(28px, 4vw, 42px)' }}>
-        <h1 style={{ ...titleStyle, fontSize: 'clamp(26px, 3.2vw, 36px)' }}>Page not found</h1>
+      <section className="surface-panel" style={sectionStyle}>
+        <h1 className="page-title">Page not found</h1>
         <p style={introStyle}>
           {"There's nothing at this address. "}
           <Link className="text-link" to="/">Back to the home page</Link>
