@@ -22,10 +22,12 @@ export const KEYS = [
 ]
 
 export const CHORD_INTERVALS = {
-  // Plain triads: the key centre is planted with one, and nothing else uses
-  // them — every chord in a progression is a seventh chord or better.
+  // Plain triads plant the key centre, and they are the everyday chords of
+  // the pop progressions, along with the add9s that colour them.
   maj: [0, 4, 7],
   min: [0, 3, 7],
+  add9: [0, 4, 7, 14],
+  madd9: [0, 3, 7, 14],
   maj7: [0, 4, 7, 11],
   maj9: [0, 4, 7, 11, 14],
   maj13: [0, 4, 7, 11, 14, 21],
@@ -55,6 +57,8 @@ export const CHORD_INTERVALS = {
 const ROMAN_SUFFIX = {
   maj: '',
   min: '',
+  add9: 'add9',
+  madd9: '(add9)',
   maj7: 'maj7',
   maj9: 'maj9',
   maj13: 'maj13',
@@ -84,6 +88,7 @@ const ROMAN_SUFFIX = {
 const SYMBOL_SUFFIX = {
   ...ROMAN_SUFFIX,
   min: 'm',
+  madd9: 'm(add9)',
   m7: 'm7',
   m9: 'm9',
   m11: 'm11',
@@ -95,6 +100,8 @@ const SYMBOL_SUFFIX = {
 const QUALITY_FAMILY = {
   maj: 'major',
   min: 'minor',
+  add9: 'major',
+  madd9: 'minor',
   maj7: 'major',
   maj9: 'major',
   maj13: 'major',
@@ -134,6 +141,10 @@ export const FAMILY_LABELS = {
 // in those families without ever playing that seventh — a 6 or a 6/9 has to be
 // described as what was actually voiced.
 const QUALITY_LABELS = {
+  maj: 'major triad',
+  min: 'minor triad',
+  add9: 'major add9',
+  madd9: 'minor add9',
   6: 'major 6th',
   69: 'major 6/9',
   m6: 'minor 6th',
@@ -236,6 +247,27 @@ const SHADE_POOL_FOR = {
   '7alt': 'darkDominant',
 }
 
+// Pop progressions are shaded in their own colours: mostly plain triads, an
+// add9 now and then, and the odd seventh on a tonic or a minor chord. A V or
+// a ♭VII stays a triad or an add9, since a seventh there would turn it into a
+// dominant, which is a different answer.
+const POP_SHADE_POOLS = {
+  // I and IV.
+  popTonic: [['maj', 6], ['add9', 3], ['maj7', 1]],
+  popMajor: [['maj', 7], ['add9', 2]],
+  popMinor: [['min', 6], ['madd9', 2], ['m7', 2]],
+}
+
+function popPoolFor(chord) {
+  if (chord.quality === 'maj' || chord.quality === 'add9') {
+    return chord.root === 0 || chord.root === 5 ? 'popTonic' : 'popMajor'
+  }
+  if (chord.quality === 'min' || chord.quality === 'madd9' || chord.quality === 'm7') {
+    return 'popMinor'
+  }
+  return null
+}
+
 const MINOR_TARGETS = new Set(['minor', 'minMaj', 'halfDim'])
 
 // A dominant falling a fifth into a minor chord — V/vi, V/ii, the V of a minor
@@ -288,6 +320,12 @@ function pickWeighted(options) {
 // marked `fixed` name their qualities in the title and keep them.
 export function shadeProgression(progression) {
   if (progression.fixed) return progression.chords
+  if (progression.style === 'pop') {
+    return progression.chords.map((chord) => {
+      const pool = popPoolFor(chord)
+      return pool ? { ...chord, quality: pickWeighted(POP_SHADE_POOLS[pool]) } : chord
+    })
+  }
   return progression.chords.map((chord, index) => {
     const pool = SHADE_POOL_FOR[chord.quality]
     if (!pool) return chord
@@ -314,6 +352,8 @@ export function midiToFreq(midi) {
 // the same chord, so this tone is never dropped and the voicing prefers to put
 // it on top where it is the sound of the chord rather than an inner detail.
 const COLOUR_TONE = {
+  add9: 14,
+  madd9: 14,
   maj9: 14,
   maj13: 21,
   'maj7#11': 18,
@@ -335,8 +375,12 @@ const COLOUR_TONE = {
 // Keep four voices at most, dropping the fifth first — the note that carries
 // the least information in a jazz voicing — and then the plainest of what is
 // left. The colour tone stays whatever else goes.
-function upperStructure(intervals, colour) {
-  const upper = intervals.slice(1)
+// Triads and add9s are pop voicings, played with the root in the hand: without
+// it a C triad is two notes and a Cadd9 is an E minor chord.
+const KEEPS_ROOT = new Set(['maj', 'min', 'add9', 'madd9'])
+
+function upperStructure(intervals, colour, quality) {
+  const upper = KEEPS_ROOT.has(quality) ? [...intervals] : intervals.slice(1)
   const droppable = (test) => upper.findIndex((interval) => interval !== colour && test(interval))
   while (upper.length > 4) {
     const fifth = droppable((interval) => interval % 12 === 7)
@@ -393,7 +437,7 @@ export function voiceChord(rootPc, quality, previous) {
   // Stacking the intervals in the order they are written instead spreads a
   // voicing over an octave and a half — every rotation of it is wide, so no
   // compact shape is ever considered.
-  const pitchClasses = [...new Set(upperStructure(intervals, colour).map((i) => (rootPc + i) % 12))]
+  const pitchClasses = [...new Set(upperStructure(intervals, colour, quality).map((i) => (rootPc + i) % 12))]
     .sort((a, b) => a - b)
   const center = 65
   let best = null
@@ -542,7 +586,7 @@ function familyFromSuffix(raw, numeralIsLower) {
   // while "V7" is a dominant. Bare uppercase numerals stay unspecified because
   // "V" could reasonably mean either a triad or a dominant 7th.
   if (numeralIsLower) return 'minor'
-  if (/^(add|6|69)/.test(normalized)) return 'major'
+  if (/^(add|2$|6|69)/.test(normalized)) return 'major'
   if (normalized === '') return null
   if (/alt|dom|\d/.test(normalized)) return 'dominant'
   return null
@@ -556,6 +600,9 @@ const QUALITY_SPELLINGS = {
   maj9: ['maj9', 'ma9', 'major9'],
   maj13: ['maj13', 'ma13', 'major13'],
   'maj7#11': ['maj7#11', 'maj9#11', 'maj#11'],
+  min: ['m'],
+  add9: ['add9', 'add2', '2'],
+  madd9: ['madd9', 'madd2', 'm2'],
   6: ['6'],
   69: ['69', '6add9'],
   m7: ['m7'],
@@ -655,6 +702,7 @@ function parseToken(token, tonicPc) {
         root,
         family: familyFromSuffix(roman[3], lower),
         quality: qualityFromSuffix(roman[3], lower),
+        bare: normalizeSuffix(roman[3]) === '',
       }
     }
   }
@@ -662,7 +710,13 @@ function parseToken(token, tonicPc) {
   const arabic = text.match(ARABIC_PATTERN)
   if (arabic) {
     const root = (((MAJOR_SCALE[Number(arabic[2]) - 1] + accidentalShift(arabic[1])) % 12) + 12) % 12
-    return { token, root, family: familyFromSuffix(arabic[3]), quality: qualityFromSuffix(arabic[3]) }
+    return {
+      token,
+      root,
+      family: familyFromSuffix(arabic[3]),
+      quality: qualityFromSuffix(arabic[3]),
+      bare: normalizeSuffix(arabic[3]) === '',
+    }
   }
 
   const symbol = text.match(SYMBOL_PATTERN)
@@ -670,7 +724,13 @@ function parseToken(token, tonicPc) {
     const [accidental, suffix] = splitAccidental(symbol[2])
     const pc = LETTER_PITCH[symbol[1].toLowerCase()] + accidentalShift(accidental)
     const root = ((((pc - tonicPc) % 12) + 12) % 12)
-    return { token, root, family: familyFromSuffix(suffix), quality: qualityFromSuffix(suffix) }
+    return {
+      token,
+      root,
+      family: familyFromSuffix(suffix),
+      quality: qualityFromSuffix(suffix),
+      bare: normalizeSuffix(suffix) === '',
+    }
   }
 
   return { token, root: null, family: null, quality: null }
@@ -697,10 +757,24 @@ export function parseAnswer(text, tonicPc, single = false) {
 // tonic answers a major tonic, whether it sounded as maj7, maj9, maj13 or 6/9,
 // so the family is what earns the chord and the extension is what tops it up.
 export const POINTS_PER_CHORD = 3
+
+// In a pop chart a bare numeral or letter is a triad: "IV" or "F" is the
+// major chord and "vi" or "Am" the minor one, so over a pop chord that is
+// what it names. Over a jazz chord a bare uppercase numeral stays unsaid,
+// since "V" could as well mean the dominant seventh.
+const POP_QUALITIES = new Set(['maj', 'min', 'add9', 'madd9'])
+
+function readBare(token, chord) {
+  if (!token.bare || !POP_QUALITIES.has(chord.quality)) return token
+  const family = token.family ?? 'major'
+  const triad = family === 'major' ? 'maj' : family === 'minor' ? 'min' : token.quality
+  return { ...token, family, quality: token.quality ?? triad }
+}
+
 export function gradeAnswer(text, chords, key) {
   const tokens = parseAnswer(text, key.pc, chords.length === 1)
   const results = chords.map((chord, index) => {
-    const token = tokens[index]
+    const token = tokens[index] && readBare(tokens[index], chord)
     const expected = {
       roman: romanLabel(chord),
       symbol: chordSymbol(chord, key),

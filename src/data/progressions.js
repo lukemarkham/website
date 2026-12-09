@@ -1,4 +1,6 @@
-// Chord progressions for the ear trainer, focused on jazz and neo-soul harmony.
+// Chord progressions for the ear trainer: jazz and neo-soul harmony, and pop
+// progressions (`style: 'pop'`), which are written in triads and shaded with
+// pop colours (add9s, the odd seventh) rather than jazz extensions.
 //
 // `root` is the number of semitones above the tonic, so a progression can be
 // transposed into any key without worrying about scale spellings. `numeral` is
@@ -16,6 +18,15 @@
 // chart can print "V/ii" alongside the numeral.
 function chord(numeral, root, quality, secondary) {
   return secondary ? { numeral, root, quality, secondary } : { numeral, root, quality }
+}
+
+export const PROGRESSION_STYLES = [
+  { id: 'jazz', label: 'Jazz & Neo Soul' },
+  { id: 'pop', label: 'Pop' },
+]
+
+export function styleOf(progression) {
+  return progression.style ?? 'jazz'
 }
 
 export const PROGRESSION_LEVELS = [
@@ -407,5 +418,182 @@ export const progressions = [
     tonic: 'major',
     note: 'Altered dominant landing on a 6/9.',
     chords: [chord('ii', 2, 'm9'), chord('V', 7, '7alt'), chord('I', 0, '69')],
+  },
+
+  // ----------------------------------------------------------------- pop ---
+  {
+    id: 'pop-i-v-vi-iv',
+    style: 'pop',
+    name: 'I–V–vi–IV',
+    level: 'core',
+    tonic: 'major',
+    note: 'The four chords of a thousand pop songs.',
+    chords: [chord('I', 0, 'maj'), chord('V', 7, 'maj'), chord('vi', 9, 'min'), chord('IV', 5, 'maj')],
+  },
+  {
+    id: 'pop-vi-iv-i-v',
+    style: 'pop',
+    name: 'vi–IV–I–V',
+    level: 'core',
+    tonic: 'major',
+    note: 'The same four chords, starting from the relative minor.',
+    chords: [chord('vi', 9, 'min'), chord('IV', 5, 'maj'), chord('I', 0, 'maj'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-i-iv-v',
+    style: 'pop',
+    name: 'I–IV–V–IV',
+    level: 'core',
+    tonic: 'major',
+    note: 'Three chords, rock and roll.',
+    chords: [chord('I', 0, 'maj'), chord('IV', 5, 'maj'), chord('V', 7, 'maj'), chord('IV', 5, 'maj')],
+  },
+  {
+    id: 'pop-doo-wop',
+    style: 'pop',
+    name: 'I–vi–IV–V',
+    level: 'core',
+    tonic: 'major',
+    note: 'The fifties doo-wop changes.',
+    chords: [chord('I', 0, 'maj'), chord('vi', 9, 'min'), chord('IV', 5, 'maj'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-i-iv-vi-v',
+    style: 'pop',
+    name: 'I–IV–vi–V',
+    level: 'core',
+    tonic: 'major',
+    chords: [chord('I', 0, 'maj'), chord('IV', 5, 'maj'), chord('vi', 9, 'min'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-iv-i-v-vi',
+    style: 'pop',
+    name: 'IV–I–V–vi',
+    level: 'core',
+    tonic: 'major',
+    note: 'Starting away from home and never quite landing.',
+    chords: [chord('IV', 5, 'maj'), chord('I', 0, 'maj'), chord('V', 7, 'maj'), chord('vi', 9, 'min')],
+  },
+  {
+    id: 'pop-i-v-iv',
+    style: 'pop',
+    name: 'I–V–IV–V',
+    level: 'core',
+    tonic: 'major',
+    chords: [chord('I', 0, 'maj'), chord('V', 7, 'maj'), chord('IV', 5, 'maj'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-minor-loop',
+    style: 'pop',
+    name: 'i–♭VI–♭III–♭VII',
+    level: 'core',
+    tonic: 'minor',
+    note: 'The minor-key four-chord loop.',
+    chords: [chord('i', 0, 'min'), chord('♭VI', 8, 'maj'), chord('♭III', 3, 'maj'), chord('♭VII', 10, 'maj')],
+  },
+  {
+    id: 'pop-ii-iv-i-v',
+    style: 'pop',
+    name: 'ii–IV–I–V',
+    level: 'intermediate',
+    tonic: 'major',
+    chords: [chord('ii', 2, 'min'), chord('IV', 5, 'maj'), chord('I', 0, 'maj'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-i-iii-iv-v',
+    style: 'pop',
+    name: 'I–iii–IV–V',
+    level: 'intermediate',
+    tonic: 'major',
+    chords: [chord('I', 0, 'maj'), chord('iii', 4, 'min'), chord('IV', 5, 'maj'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-mixolydian',
+    style: 'pop',
+    name: 'I–♭VII–IV–I',
+    level: 'intermediate',
+    tonic: 'major',
+    note: 'The borrowed ♭VII of classic rock.',
+    chords: [chord('I', 0, 'maj'), chord('♭VII', 10, 'maj'), chord('IV', 5, 'maj'), chord('I', 0, 'maj')],
+  },
+  {
+    id: 'pop-flat-six-flat-seven',
+    style: 'pop',
+    name: '♭VI–♭VII–I',
+    level: 'intermediate',
+    tonic: 'major',
+    note: 'Two borrowed major chords climbing home.',
+    chords: [chord('♭VI', 8, 'maj'), chord('♭VII', 10, 'maj'), chord('I', 0, 'maj')],
+  },
+  {
+    id: 'pop-minor-plagal',
+    style: 'pop',
+    name: 'I–IV–iv–I',
+    level: 'intermediate',
+    tonic: 'major',
+    note: 'The IV turns minor on its way home.',
+    chords: [chord('I', 0, 'maj'), chord('IV', 5, 'maj'), chord('iv', 5, 'min'), chord('I', 0, 'maj')],
+  },
+  {
+    id: 'pop-i-ii-iv',
+    style: 'pop',
+    name: 'I–II–IV–I',
+    level: 'intermediate',
+    tonic: 'major',
+    note: 'A major II, bright and a little Beatles.',
+    chords: [chord('I', 0, 'maj'), chord('II', 2, 'maj', 'V'), chord('IV', 5, 'maj'), chord('I', 0, 'maj')],
+  },
+  {
+    id: 'pop-minor-descent',
+    style: 'pop',
+    name: 'i–♭VII–♭VI–♭VII',
+    level: 'intermediate',
+    tonic: 'minor',
+    chords: [chord('i', 0, 'min'), chord('♭VII', 10, 'maj'), chord('♭VI', 8, 'maj'), chord('♭VII', 10, 'maj')],
+  },
+  {
+    id: 'pop-andalusian',
+    style: 'pop',
+    name: 'i–♭VII–♭VI–V',
+    level: 'intermediate',
+    tonic: 'minor',
+    note: 'The Andalusian cadence: a bass line stepping down to a major V.',
+    chords: [chord('i', 0, 'min'), chord('♭VII', 10, 'maj'), chord('♭VI', 8, 'maj'), chord('V', 7, 'maj')],
+  },
+  {
+    id: 'pop-iii-major',
+    style: 'pop',
+    name: 'I–III–IV–iv',
+    level: 'advanced',
+    tonic: 'major',
+    note: 'A major III (the V of vi) that never goes to vi, then a minor iv.',
+    chords: [chord('I', 0, 'maj'), chord('III', 4, 'maj', 'vi'), chord('IV', 5, 'maj'), chord('iv', 5, 'min')],
+  },
+  {
+    id: 'pop-canon',
+    style: 'pop',
+    name: 'I–V–vi–iii–IV–I–IV–V',
+    level: 'advanced',
+    tonic: 'major',
+    note: 'The Canon changes, two beats each.',
+    chords: [
+      chord('I', 0, 'maj'),
+      chord('V', 7, 'maj'),
+      chord('vi', 9, 'min'),
+      chord('iii', 4, 'min'),
+      chord('IV', 5, 'maj'),
+      chord('I', 0, 'maj'),
+      chord('IV', 5, 'maj'),
+      chord('V', 7, 'maj'),
+    ],
+  },
+  {
+    id: 'pop-flat-three',
+    style: 'pop',
+    name: 'I–♭III–IV–I',
+    level: 'advanced',
+    tonic: 'major',
+    note: 'A borrowed ♭III with a bluesy lift.',
+    chords: [chord('I', 0, 'maj'), chord('♭III', 3, 'maj'), chord('IV', 5, 'maj'), chord('I', 0, 'maj')],
   },
 ]

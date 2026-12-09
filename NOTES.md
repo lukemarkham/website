@@ -3,6 +3,27 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-12-09 — Pop progressions, add9s, one-key Chord Progressions
+
+- Ear Trainer: 19 pop progressions (`style: 'pop'` in
+  `src/data/progressions.js`) across the three levels, written as triads and
+  shaded with pop colours (`POP_SHADE_POOLS` in `harmony.js`): mostly
+  triads, add9 / m(add9) at times, the odd maj7 on I/IV or m7 on a minor
+  chord. New "Jazz & Neo Soul" / "Pop" chips beside the levels
+  (`useSetting('ear-training', 'styles')`). Triads and add9s are voiced with
+  the root in the hand.
+- Grading: over a pop chord a bare numeral or letter names the triad ("IV",
+  "F", "vi", "Am" score 3); over jazz chords a bare uppercase numeral is
+  still root-only. "add9", "add2", "2", "m(add9)" are read.
+- Chord Progressions: a Pop type (10 progressions, triads; a triad needs
+  its root and third, the 9th allowed; about a quarter come up as add9s,
+  which need the 9th). New Key select: "Every key" or one key, remembered
+  (`useSetting('chord-progressions', 'key')`, null = every key).
+- Checked in headless Chrome: Ear Trainer still fits 1280×720; key select
+  persists and holds across Skip. Not listened to yet.
+- Not pushed: waiting on Luke's go-ahead. `src/lib/independence.js` still
+  has its uncommitted edits from earlier.
+
 ## 2026-12-01 — New home page (Quiet) is live
 
 - Luke picked the Quiet direction and refined it on `style-mockups`; it's

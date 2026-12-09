@@ -8,6 +8,11 @@
 // left out, as they are in rootless voicings. Any other note must be a tension
 // the chord takes, so a wrong note fails it. Dominants take every usual
 // tension, natural or altered.
+//
+// Pop progressions are triads, and a triad has no guide tones to speak of: it
+// counts with its root and third there (the ninth is allowed, as a pop player
+// adds it without thinking). Now and then a pop chord comes up as an add9,
+// which then has to have its ninth.
 
 import { KEYS, chordSymbol, keyForMode } from './harmony.js'
 import { pickWeighted } from './answerWeights.js'
@@ -25,7 +30,16 @@ const KINDS = {
   m6or7: { quality: 'm6', guideTones: [3], oneOf: [9, 10], allowed: [0, 3, 7, 9, 10, 2, 5] },
   I: { quality: 'maj7', guideTones: [4], oneOf: [11, 9], allowed: [0, 4, 7, 11, 9, 2, 6] },
   i: { quality: 'm6', guideTones: [3], oneOf: [9, 10, 11], allowed: [0, 3, 7, 9, 10, 11, 2, 5] },
+  maj: { quality: 'maj', guideTones: [0, 4], allowed: [0, 4, 7, 2] },
+  min: { quality: 'min', guideTones: [0, 3], allowed: [0, 3, 7, 2] },
+  add9: { quality: 'add9', guideTones: [0, 2, 4], allowed: [0, 2, 4, 7] },
+  madd9: { quality: 'madd9', guideTones: [0, 2, 3], allowed: [0, 2, 3, 7] },
 }
+
+// How often a pop triad comes up as an add9 instead.
+const ADD9_CHANCE = { maj: 0.25, min: 0.15 }
+const ADD9_KIND = { maj: 'add9', min: 'madd9' }
+const ADD9_LABEL = { maj: 'add9', min: '(add9)' }
 
 // Fewer notes than this is a shell, not a voicing, and would let two stray
 // keys count as an answer.
@@ -41,6 +55,7 @@ export const PROGRESSION_TYPES = [
   { id: 'secondary', label: 'Secondary ii–Vs' },
   { id: 'neo-soul', label: 'Neo soul' },
   { id: 'diminished', label: 'Passing diminished' },
+  { id: 'pop', label: 'Pop' },
 ]
 
 // `label` is what the player reads, in chart parlance (V/ii, not VI7).
@@ -113,15 +128,46 @@ export const PROGRESSIONS = [
     chords: [c('I', 'I', 0, 'I'), c('♯i°7', '♯i', 1, 'dim7'), c('ii7', 'ii', 2, 'm7'), c('V7', 'V', 7, '7'), c('I', 'I', 0, 'I')] },
   { id: 'falling-dim', type: 'diminished', mode: 'major', name: 'Falling diminished',
     chords: [c('iii7', 'iii', 4, 'm7'), c('♭iii°7', '♭iii', 3, 'dim7'), c('ii7', 'ii', 2, 'm7'), c('V7', 'V', 7, '7'), c('I', 'I', 0, 'I')] },
+
+  // Pop
+  { id: 'pop-i-v-vi-iv', type: 'pop', mode: 'major', name: 'I–V–vi–IV',
+    chords: [c('I', 'I', 0, 'maj'), c('V', 'V', 7, 'maj'), c('vi', 'vi', 9, 'min'), c('IV', 'IV', 5, 'maj')] },
+  { id: 'pop-vi-iv-i-v', type: 'pop', mode: 'major', name: 'vi–IV–I–V',
+    chords: [c('vi', 'vi', 9, 'min'), c('IV', 'IV', 5, 'maj'), c('I', 'I', 0, 'maj'), c('V', 'V', 7, 'maj')] },
+  { id: 'pop-i-iv-v', type: 'pop', mode: 'major', name: 'I–IV–V–I',
+    chords: [c('I', 'I', 0, 'maj'), c('IV', 'IV', 5, 'maj'), c('V', 'V', 7, 'maj'), c('I', 'I', 0, 'maj')] },
+  { id: 'pop-doo-wop', type: 'pop', mode: 'major', name: 'I–vi–IV–V',
+    chords: [c('I', 'I', 0, 'maj'), c('vi', 'vi', 9, 'min'), c('IV', 'IV', 5, 'maj'), c('V', 'V', 7, 'maj')] },
+  { id: 'pop-ii-iv-i-v', type: 'pop', mode: 'major', name: 'ii–IV–I–V',
+    chords: [c('ii', 'ii', 2, 'min'), c('IV', 'IV', 5, 'maj'), c('I', 'I', 0, 'maj'), c('V', 'V', 7, 'maj')] },
+  { id: 'pop-mixolydian', type: 'pop', mode: 'major', name: 'I–♭VII–IV–I',
+    chords: [c('I', 'I', 0, 'maj'), c('♭VII', '♭VII', 10, 'maj'), c('IV', 'IV', 5, 'maj'), c('I', 'I', 0, 'maj')] },
+  { id: 'pop-flat-six-flat-seven', type: 'pop', mode: 'major', name: '♭VI–♭VII–I',
+    chords: [c('♭VI', '♭VI', 8, 'maj'), c('♭VII', '♭VII', 10, 'maj'), c('I', 'I', 0, 'maj')] },
+  { id: 'pop-iii-major', type: 'pop', mode: 'major', name: 'I–V/vi–IV–iv',
+    chords: [c('I', 'I', 0, 'maj'), c('V/vi', 'III', 4, 'maj'), c('IV', 'IV', 5, 'maj'), c('iv', 'iv', 5, 'min')] },
+  { id: 'pop-minor-loop', type: 'pop', mode: 'minor', name: 'i–♭VI–♭III–♭VII',
+    chords: [c('i', 'i', 0, 'min'), c('♭VI', '♭VI', 8, 'maj'), c('♭III', '♭III', 3, 'maj'), c('♭VII', '♭VII', 10, 'maj')] },
+  { id: 'pop-andalusian', type: 'pop', mode: 'minor', name: 'i–♭VII–♭VI–V',
+    chords: [c('i', 'i', 0, 'min'), c('♭VII', '♭VII', 10, 'maj'), c('♭VI', '♭VI', 8, 'maj'), c('V', 'V', 7, 'maj')] },
 ]
 
 export function progressionsFor(types, modes) {
   return PROGRESSIONS.filter((item) => types.includes(item.type) && modes.includes(item.mode))
 }
 
+// A pop triad is now and then asked as an add9. Secondary chords keep their
+// triad, since "V/vi add9" is nobody's chart.
+function colourPop(chord) {
+  const chance = ADD9_CHANCE[chord.kind]
+  if (!chance || chord.label.includes('/') || Math.random() >= chance) return chord
+  return { ...chord, kind: ADD9_KIND[chord.kind], label: `${chord.label}${ADD9_LABEL[chord.kind]}` }
+}
+
 export function questionFor(progression, keyPc) {
   const key = keyForMode(KEYS.find((item) => item.pc === keyPc), progression.mode)
-  const chords = progression.chords.map((chord) => {
+  const written = progression.type === 'pop' ? progression.chords.map(colourPop) : progression.chords
+  const chords = written.map((chord) => {
     const kind = KINDS[chord.kind]
     return {
       ...kind,
@@ -137,10 +183,13 @@ export function questionFor(progression, keyPc) {
 // as likely as the next, however many progressions it holds, until
 // `weights` leans on them: `weights.progression(progression)` and
 // `weights.key(pc)` scale how often each comes up (1 is as usual). Null when
-// the filters leave nothing to ask.
-export function randomQuestion(types, modes, previous, weights = {}) {
+// the filters leave nothing to ask. `fixedKey`, a pitch class, keeps every
+// question in that one key.
+export function randomQuestion(types, modes, previous, weights = {}, fixedKey = null) {
   const pool = progressionsFor(types, modes)
   if (pool.length === 0) return null
+  // One progression in one key has nothing else to move on to.
+  const canRepeat = fixedKey !== null && pool.length === 1
   const typeSizes = new Map()
   pool.forEach((item) => typeSizes.set(item.type, (typeSizes.get(item.type) ?? 0) + 1))
   const progressionWeight = weights.progression ?? (() => 1)
@@ -148,8 +197,8 @@ export function randomQuestion(types, modes, previous, weights = {}) {
   const pcs = Array.from({ length: 12 }, (_, pc) => pc)
   for (;;) {
     const progression = pickWeighted(pool, (item) => progressionWeight(item) / typeSizes.get(item.type))
-    const keyPc = pickWeighted(pcs, keyWeight)
-    if (previous && previous.key.pc === keyPc && previous.progression.id === progression.id) continue
+    const keyPc = fixedKey ?? pickWeighted(pcs, keyWeight)
+    if (!canRepeat && previous && previous.key.pc === keyPc && previous.progression.id === progression.id) continue
     return questionFor(progression, keyPc)
   }
 }

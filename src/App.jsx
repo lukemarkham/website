@@ -6,7 +6,7 @@ import { reviews } from './data/reviews'
 import { WORLD_DOTS } from './data/worldDots'
 import homePhoto from './assets/hero-photos-optimized/IMG_20230805_203444.webp'
 import './home.css'
-import { PROGRESSION_LEVELS, progressions } from './data/progressions'
+import { PROGRESSION_LEVELS, PROGRESSION_STYLES, progressions, styleOf } from './data/progressions'
 import { arrangementToMidi, midiFilename } from './lib/midi'
 import {
   POINTS_PER_CHORD,
@@ -4920,6 +4920,7 @@ function ConfettiBurst({ trigger }) {
 }
 
 const EAR_TRAINER_DEFAULT_LEVELS = { core: true, intermediate: true, advanced: true }
+const EAR_TRAINER_DEFAULT_STYLES = { jazz: true, pop: true }
 
 // Settled once at load rather than during a render, so nothing has to reach for
 // the browser while React is deciding what the page looks like.
@@ -4992,6 +4993,7 @@ function ChordCard({ className, onPlay, children }) {
 function EarTrainerPage() {
   usePracticeLog('ear-training', useRecentActivity())
   const [levels, setLevels] = useSetting('ear-training', 'levels', EAR_TRAINER_DEFAULT_LEVELS)
+  const [styles, setStyles] = useSetting('ear-training', 'styles', EAR_TRAINER_DEFAULT_STYLES)
   const [minTempo, setMinTempo] = useSetting('ear-training', 'minTempo', 75)
   const [maxTempo, setMaxTempo] = useSetting('ear-training', 'maxTempo', 100)
   const [varySounds, setVarySounds] = useSetting('ear-training', 'varySounds', true)
@@ -5062,7 +5064,10 @@ function EarTrainerPage() {
   const currentQuestionRef = useRef(null)
   const answerInputRef = useRef(null)
 
-  const pool = useMemo(() => progressions.filter((item) => levels[item.level]), [levels])
+  const pool = useMemo(
+    () => progressions.filter((item) => levels[item.level] && styles[styleOf(item)] !== false),
+    [levels, styles],
+  )
 
   useEffect(() => {
     return () => {
@@ -5529,6 +5534,13 @@ function EarTrainerPage() {
     })
   }
 
+  function toggleStyle(styleId) {
+    setStyles((previous) => {
+      const next = { ...EAR_TRAINER_DEFAULT_STYLES, ...previous, [styleId]: previous[styleId] === false }
+      return Object.values(next).some(Boolean) ? next : previous
+    })
+  }
+
   // Both spellings are always graded; this only says which one the chart is
   // showing, so the example matches what is in front of you.
   const answerHint = showRoman && showKey ? 'V7 or G7' : (showRoman ? 'V7' : 'G7')
@@ -5585,6 +5597,18 @@ function EarTrainerPage() {
         <div className="ear-topbar">
           <h1 className="ear-title">Progression Ear Trainer</h1>
           <div className="ear-level-chips">
+            {PROGRESSION_STYLES.map((style) => (
+              <button
+                key={style.id}
+                type="button"
+                className={`ear-level-chip${styles[style.id] !== false ? ' is-active' : ''}`}
+                onClick={() => toggleStyle(style.id)}
+                aria-pressed={styles[style.id] !== false}
+              >
+                {style.label}
+              </button>
+            ))}
+            <span className="ear-chip-divider" aria-hidden="true" />
             {PROGRESSION_LEVELS.map((level) => (
               <button
                 key={level.id}
@@ -6087,7 +6111,10 @@ function ChordProgressionsPage() {
   const modes = TWO_FIVE_MODE_OPTIONS.find((item) => item.id === modeId).modes
   const [types, setTypes] = useSetting('chord-progressions', 'types', storedProgressionTypes,
     (value) => value.length > 0 && value.every((id) => ALL_PROGRESSION_TYPES.includes(id)))
-  const [question, setQuestion] = useState(() => randomQuestion(types, modes, null))
+  // Null moves round the keys; a pitch class keeps every question in it.
+  const [fixedKey, setFixedKey] = useSetting('chord-progressions', 'key', null,
+    (value) => value === null || (Number.isInteger(value) && value >= 0 && value < 12))
+  const [question, setQuestion] = useState(() => randomQuestion(types, modes, null, {}, fixedKey))
   // The index of the chord being waited for; past the last one is solved.
   const [step, setStep] = useState(0)
   const [revealed, setRevealed] = useState(false)
@@ -6143,7 +6170,7 @@ function ChordProgressionsPage() {
     }
   }, [])
 
-  function ask(nextModes = modes, nextTypes = types) {
+  function ask(nextModes = modes, nextTypes = types, nextKey = fixedKey) {
     window.clearTimeout(nextTimeoutRef.current)
     const record = answerStats.items
     const typicalProgression = typicalAnswerTime(record, 'p:')
@@ -6151,7 +6178,7 @@ function ChordProgressionsPage() {
     setQuestion((current) => randomQuestion(nextTypes, nextModes, current, {
       progression: (item) => answerWeight(record[`p:${item.id}`], typicalProgression),
       key: (pc) => answerWeight(record[`k:${pc}`], typicalKey),
-    }))
+    }, nextKey))
     setStep(0)
     setRevealed(false)
     setMiss(null)
@@ -6379,6 +6406,26 @@ function ChordProgressionsPage() {
                     </button>
                   ))}
                 </div>
+              </div>
+              <div className="twofive-control">
+                <label className="control-label" htmlFor="twofive-key">Key</label>
+                <select
+                  id="twofive-key"
+                  className="control-input ear-select"
+                  value={fixedKey === null ? 'any' : String(fixedKey)}
+                  onChange={(event) => {
+                    const next = event.target.value === 'any' ? null : Number(event.target.value)
+                    setFixedKey(next)
+                    ask(modes, types, next)
+                  }}
+                >
+                  <option value="any">Every key</option>
+                  {KEYS.map((item) => (
+                    <option key={item.pc} value={item.pc}>
+                      {modeId === 'minor' ? keyForMode(item, 'minor').label : modeId === 'major' ? keyForMode(item, 'major').label : `${item.name} / ${keyForMode(item, 'minor').label}`}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="twofive-control twofive-types">
                 <span className="control-label">Progressions</span>
