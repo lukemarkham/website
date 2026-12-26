@@ -117,12 +117,10 @@ function comping() {
     parts.push(part('RF', 'b', 'Comps the rhythm with the snare', rhythm.filter((_, index) => insts[index] === 'b')))
   }
 
-  const moverName = { snare: 'the snare', bass: 'the bass drum', split: 'snare and bass drum between them' }[mover]
   return {
     family: 'comping',
     variant: mover,
     title: 'Comping under the ride',
-    idea: `Keep the ride and hi-hat steady while ${moverName} ${mover === 'split' ? 'comp' : 'comps'} the written rhythm. Loop it until the comping stops pulling the ride off course.`,
     feel: 'swing',
     slotsPerBeat: spb,
     bars,
@@ -143,7 +141,6 @@ function straightGroove() {
       family: 'groove',
       variant: 'bass',
       title: 'Moving bass drum under a groove',
-      idea: 'The ride, snare and hi-hat stay put while the bass drum plays a new 16th-note rhythm. Keep the backbeat even however busy the foot gets.',
       feel: 'straight',
       slotsPerBeat: spb,
       bars,
@@ -163,7 +160,6 @@ function straightGroove() {
     family: 'groove',
     variant: 'ghosts',
     title: 'Ghost notes around the backbeat',
-    idea: 'Accents on 2 and 4, everything else on the snare as quiet ghost notes, while the ride, bass drum and hi-hat hold the groove.',
     feel: 'straight',
     slotsPerBeat: spb,
     bars,
@@ -212,7 +208,6 @@ function handPhrase(feel) {
     family: 'phrase',
     variant: FOOT_OSTINATOS.indexOf(ostinato),
     title: 'Hand phrase over a foot ostinato',
-    idea: 'Get the feet going on their own first, then play the phrase on top with the written sticking. Ari Hoenig works this way with a tune\'s melody over the ostinato; once the phrase sits, try singing it or swapping in a melody you know.',
     feel: ostinato.feel,
     slotsPerBeat: spb,
     bars,
@@ -262,14 +257,10 @@ function grouping(feel) {
     parts.push(part('RF', 'b', 'Beats 1 and 3', repeatEvery([0, spb * 2], spb * 4, total, 'b')))
   }
 
-  const limbName = mover === 'RF' ? 'bass drum' : 'left hand'
   return {
     family: 'grouping',
     variant: `${spb}-${period}-${motif.join('.')}-${mover}`,
     title: period === 2 && spb === 3 ? 'Quarter-note triplets against time' : `Groups of ${period} against 4/4`,
-    idea: bars > 1
-      ? `The ${limbName} repeats a figure in ${groupingName}, so it only lands back on beat one after ${bars} bars. Count the time out loud, not the grouping.`
-      : `The ${limbName} plays ${groupingName} across the time. Keep counting the quarter notes out loud so the grouping doesn't take over.`,
     feel: group.feel,
     slotsPerBeat: spb,
     bars,
@@ -281,15 +272,15 @@ function grouping(feel) {
 // in the new time: swung where the new beat splits into thirds, straight
 // where it splits in two.
 const MODULATIONS = [
-  { spb: 4, beat: 3, ratio: [4, 3], name: 'a dotted 8th', skip: 2 },
-  { spb: 3, beat: 2, ratio: [3, 2], name: 'a quarter-note triplet', skip: 1 },
-  { spb: 4, beat: 6, ratio: [2, 3], name: 'a dotted quarter', skip: 4 },
-  { spb: 3, beat: 4, ratio: [3, 4], name: 'four triplet 8ths', skip: 2 },
+  { spb: 4, beat: 3, name: 'a dotted 8th', skip: 2 },
+  { spb: 3, beat: 2, name: 'a quarter-note triplet', skip: 1 },
+  { spb: 4, beat: 6, name: 'a dotted quarter', skip: 4 },
+  { spb: 3, beat: 4, name: 'four triplet 8ths', skip: 2 },
 ]
 
 function modulation() {
   const modulationIndex = randomInt(0, MODULATIONS.length - 1)
-  const { spb, beat, ratio, name, skip } = MODULATIONS[modulationIndex]
+  const { spb, beat, name, skip } = MODULATIONS[modulationIndex]
   const newBar = beat * 4
   const bars = barsToRealign(newBar, spb * 4)
   const total = spb * 4 * bars
@@ -316,14 +307,10 @@ function modulation() {
     family: 'modulation',
     variant: `${modulationIndex}-${arrangement}`,
     title: `Metric modulation: ${name} becomes the beat`,
-    idea: arrangement === 'hands'
-      ? `The ride and hi-hat play time in a new tempo, where ${name} is the quarter note, while the bass drum keeps the original pulse. Ari Hoenig moves between tempos like this; get the new tempo solid on its own first.`
-      : `The hands keep the original time while the feet play quarter notes and 2 and 4 in a new tempo, where ${name} is the quarter note. Get the feet solid on their own before adding the ride.`,
     feel: 'straight',
     slotsPerBeat: spb,
     bars,
     parts,
-    newTempoRatio: ratio,
   }
 }
 
