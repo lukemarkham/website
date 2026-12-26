@@ -119,6 +119,30 @@ export async function lookUpPracticePin(pin) {
   return response.json()
 }
 
+// The sessions logged on one day, earliest first. Only for Luke's own log.
+export async function fetchDaySessions(pin, day) {
+  const response = await fetch(`${ENDPOINT}?pin=${encodeURIComponent(pin)}&day=${day}`)
+  if (!response.ok) throw new Error('Practice log unavailable')
+  const { sessions } = await response.json()
+  return sessions
+    .map((session) => ({ ...session, startedAt: sessionStart(session.id) }))
+    .sort((a, b) => (a.startedAt?.getTime() ?? 0) - (b.startedAt?.getTime() ?? 0))
+}
+
+// Deletes one of Luke's sessions for good; resolves his days without it.
+export async function deletePracticeSession(pin, id) {
+  const response = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, remove: id }) })
+  if (!response.ok) throw new Error('Practice log unavailable')
+  return (await response.json()).days
+}
+
+// Session ids start with the start time (queueSession); null for one that
+// was added by hand.
+function sessionStart(id) {
+  const time = /^([0-9a-z]{8})-/.exec(id)?.[1]
+  return time ? new Date(parseInt(time, 36)) : null
+}
+
 export async function fetchStudentPractice(slug) {
   const response = await fetch(`${ENDPOINT}?student=${encodeURIComponent(slug)}`)
   if (!response.ok) throw new Error('Practice log unavailable')

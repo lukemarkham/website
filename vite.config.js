@@ -5,7 +5,7 @@ import { getLiveStatus } from './netlify/lib/twitch.mjs'
 import { handleFeedbackRequest } from './netlify/lib/practiceFeedback.mjs'
 import { handleStudentNotesRequest } from './netlify/lib/studentNotes.mjs'
 import { handleDocPageRequest } from './netlify/lib/docPages.mjs'
-import { handlePracticeLogRequest } from './netlify/lib/practiceLog.mjs'
+import { handlePracticeLogRequest, mayBeOnDay, subtractSession } from './netlify/lib/practiceLog.mjs'
 import { handleAnswerStatsRequest } from './netlify/lib/answerStats.mjs'
 import { handlePracticeJournalRequest } from './netlify/lib/practiceJournal.mjs'
 import { handleUserSettingsRequest } from './netlify/lib/userSettings.mjs'
@@ -147,6 +147,21 @@ function practiceLogDevEndpoint() {
       const day = ((data.days[slug] ??= {})[session.day] ??= {})
       day[session.tool] = (day[session.tool] ?? 0) + session.seconds
       await writeFile(file, `${JSON.stringify(data, null, 2)}\n`)
+    },
+    async getSessions(slug, day) {
+      return Object.entries((await read()).sessions)
+        .filter(([key, session]) => key.startsWith(`${slug}/`) && mayBeOnDay(session.id, day) && session.day === day && !session.removed)
+        .map(([, session]) => session)
+    },
+    async removeSession(slug, id) {
+      const data = await read()
+      const session = data.sessions[`${slug}/${id}`]
+      if (!session) return false
+      if (session.removed) return true
+      session.removed = true
+      data.days[slug] = subtractSession(data.days[slug] ?? {}, session)
+      await writeFile(file, `${JSON.stringify(data, null, 2)}\n`)
+      return true
     },
   }
 

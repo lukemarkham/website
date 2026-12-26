@@ -146,6 +146,10 @@ Luke's Command Calendar app (`~/calendar`, `practice-sync.js`) reads his
 totals by PIN to tick off practice tasks, so keep the tool ids and the
 `?pin=` response shape stable, or update it there too.
 
+Luke can delete a session from his own log: on `/practice-stats`, click a day
+(`PracticeDayDialog`; `removeSession` in `practice-log.mjs`, which keeps the
+marker flagged `removed`). A calendar task already ticked off stays ticked.
+
 ## Practice journal
 
 When a session timer runs out, `SessionCompleteDialog` shows Session Notes

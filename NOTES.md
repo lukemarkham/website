@@ -14,7 +14,15 @@ either machine. Newest first.
   used by both.
 - Checked in headless Chrome with a simulated keyboard; not yet with a real
   one, and the piano's level against the click hasn't been judged by ear.
-- Pushed at Luke's go-ahead, with three reviews from Patrick M. that
+- Ear Trainer: Start on the session timer also asks the first question (a
+  question already waiting for its answer stays). `PracticeTimer` takes
+  `onStart` for this.
+- Practice log: on /practice-stats Luke can click a day and delete sessions
+  from it. Only his PIN, only his own log.
+- Added 15 minutes of Metronome (keys) to Luke's log for 2026-12-26 by hand,
+  to replace a 12-minute Chord Progressions session, which is still to be
+  deleted with the new dialog.
+- The metronome piano is pushed, with three reviews from Patrick M. that
   `reviews:sync` added, and the earlier edits to `src/lib/independence.js`
   (exercises no longer carry the unused `idea` text and `newTempoRatio`).
 

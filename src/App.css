@@ -3901,6 +3901,49 @@ button.dropdown-link {
   outline-offset: 1px;
 }
 
+.practice-calendar-day.is-pickable {
+  cursor: pointer;
+}
+
+.practice-day-sessions {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-day-sessions li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: 8px;
+}
+
+.practice-day-sessions li > span:first-child {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+
+.practice-day-sessions small {
+  color: var(--text-muted);
+}
+
+.practice-day-confirm {
+  display: flex;
+  gap: 8px;
+}
+
+.secondary-button.is-danger {
+  border-color: #c4564a;
+  color: #f0a197;
+}
+
 .practice-calendar-footer {
   display: flex;
   justify-content: center;

@@ -25,6 +25,8 @@ import { connectMidi, isMidiSupported } from './lib/midiInput'
 import {
   METRONOME_CATEGORIES,
   PRACTICE_TOOL_LABELS,
+  deletePracticeSession,
+  fetchDaySessions,
   fetchStudentPractice,
   localDay,
   lookUpPracticePin,
@@ -1618,7 +1620,8 @@ function SessionCompleteDialog({ open, tool, onAddMinutes, onKeepGoing, onClose,
 // "Finishing" and the session ends once the exercise does.
 const DEFAULT_SESSION_MINUTES = 15
 
-function PracticeTimer({ tool, onComplete, busy = false, defaultMinutes = DEFAULT_SESSION_MINUTES }) {
+// `onStart` runs when a new session is started, not on a resume or added time.
+function PracticeTimer({ tool, onStart, onComplete, busy = false, defaultMinutes = DEFAULT_SESSION_MINUTES }) {
   const [minutesDraft, setMinutesDraft] = useSetting(tool, 'sessionMinutes', String(defaultMinutes))
   const [status, setStatus] = useState('idle')
   const [remaining, setRemaining] = useState(null)
@@ -1717,6 +1720,7 @@ function PracticeTimer({ tool, onComplete, busy = false, defaultMinutes = DEFAUL
     const minutes = clampWholeNumber(Number(minutesDraft) || defaultMinutes, 1, 240)
     setMinutesDraft(String(minutes))
     run(minutes * 60 * 1000)
+    onStart?.()
   }
 
   function pause() {
@@ -6124,7 +6128,16 @@ function EarTrainerPage() {
           </div>
 
           <aside className="ear-sidebar">
-            <PracticeTimer tool="ear-training" onComplete={stopPlayback} busy={Boolean(question) && !showAnswerKey} />
+            {/* Starting a session asks the first question, unless one is
+                already waiting for its answer. */}
+            <PracticeTimer
+              tool="ear-training"
+              onStart={() => {
+                if (pool.length > 0 && (!question || showAnswerKey)) startQuestion()
+              }}
+              onComplete={stopPlayback}
+              busy={Boolean(question) && !showAnswerKey}
+            />
 
             <div className="surface-card ear-score-card">
               <span className="control-label">Session</span>
@@ -7144,8 +7157,9 @@ function practiceLevel(seconds) {
 }
 
 // A month of practice, Monday first, each day shaded by how long it was.
-// Hovering or focusing a day shows its time with each tool.
-function PracticeCalendar({ days }) {
+// Hovering or focusing a day shows its time with each tool. With `onPickDay`,
+// days with practice can be clicked.
+function PracticeCalendar({ days, onPickDay }) {
   const today = new Date()
   const todayKey = localDay(today)
   const [month, setMonth] = useState({ year: today.getFullYear(), index: today.getMonth() })
@@ -7180,8 +7194,18 @@ function PracticeCalendar({ days }) {
         {cells.map((cell) => (
           <span
             key={cell.key}
-            className={`practice-calendar-day is-level-${practiceLevel(cell.seconds)}${cell.key === todayKey ? ' is-today' : ''}${cell.isFuture ? ' is-future' : ''}`}
+            className={`practice-calendar-day is-level-${practiceLevel(cell.seconds)}${cell.key === todayKey ? ' is-today' : ''}${cell.isFuture ? ' is-future' : ''}${onPickDay && cell.seconds ? ' is-pickable' : ''}`}
             tabIndex={cell.isFuture ? undefined : 0}
+            {...(onPickDay && cell.seconds ? {
+              role: 'button',
+              title: 'See or delete sessions',
+              onClick: () => onPickDay(cell.key),
+              onKeyDown: (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onPickDay(cell.key)
+              },
+            } : null)}
             aria-label={`${cell.key}: ${cell.seconds ? formatPracticeTime(cell.seconds) : 'no practice'}`}
             onMouseEnter={() => setHovered(cell.key)}
             onFocus={() => setHovered(cell.key)}
@@ -7220,6 +7244,102 @@ function PracticeCalendar({ days }) {
   )
 }
 
+// One day's sessions in Luke's log, each with a Delete that asks once more
+// before it's gone. Mounted per day, so it always opens on that day's list.
+function PracticeDayDialog({ pin, day, onDaysChange, onClose }) {
+  const dialogRef = useRef(null)
+  const [state, setState] = useState({ status: 'loading', sessions: [] })
+  const [confirming, setConfirming] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!dialogRef.current.open) dialogRef.current.showModal()
+    let cancelled = false
+    fetchDaySessions(pin, day)
+      .then((sessions) => {
+        if (!cancelled) setState({ status: 'ready', sessions })
+      })
+      .catch(() => {
+        if (!cancelled) setState({ status: 'error', sessions: [] })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pin, day])
+
+  async function remove(id) {
+    setDeleting(id)
+    setFailed(false)
+    try {
+      const days = await deletePracticeSession(pin, id)
+      setState((current) => ({ ...current, sessions: current.sessions.filter((session) => session.id !== id) }))
+      onDaysChange(days)
+    } catch {
+      setFailed(true)
+    }
+    setDeleting(null)
+    setConfirming(null)
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="sticking-feedback practice-day"
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+    >
+      <h2 className="session-complete-title">
+        {new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+      </h2>
+      {state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
+      {state.status === 'error' ? <p className="student-notes-status">{"The sessions couldn't be loaded right now."}</p> : null}
+      {state.status === 'ready' && state.sessions.length === 0 ? <p className="student-notes-status">No sessions on this day.</p> : null}
+      {state.sessions.length > 0 ? (
+        <ul className="practice-day-sessions">
+          {state.sessions.map((session) => (
+            <li key={session.id}>
+              <span>
+                <strong>{PRACTICE_TOOL_LABELS[session.tool] ?? session.tool}</strong>
+                <small>
+                  {session.startedAt ? `${session.startedAt.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · ` : ''}
+                  {formatPracticeTime(session.seconds)}
+                </small>
+              </span>
+              {confirming === session.id ? (
+                <span className="practice-day-confirm">
+                  <button className="secondary-button is-danger" type="button" disabled={deleting !== null} onClick={() => remove(session.id)}>
+                    {deleting === session.id ? 'Deleting…' : 'Delete for good'}
+                  </button>
+                  <button className="secondary-button" type="button" disabled={deleting !== null} onClick={() => setConfirming(null)}>Keep</button>
+                </span>
+              ) : (
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={deleting !== null}
+                  onClick={() => {
+                    setFailed(false)
+                    setConfirming(session.id)
+                  }}
+                >
+                  Delete
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {failed ? <p className="student-notes-status" role="alert">{"That session couldn't be deleted. Try again."}</p> : null}
+      <div className="sticking-feedback-actions">
+        <button className="primary-button" type="button" onClick={onClose}>Done</button>
+      </div>
+    </dialog>
+  )
+}
+
 // Time with the tools: this week, the daily average, the streak and all
 // time; a calendar of the days; and each tool's share.
 // Practice time, or once the quiz tools have answers to show, those in its
@@ -7244,7 +7364,7 @@ function PracticeStatsSwitch({ view, onViewChange, className = '' }) {
   )
 }
 
-function PracticeStats({ days, answers, view: placedView, onViewChange }) {
+function PracticeStats({ days, answers, view: placedView, onViewChange, onPickDay }) {
   const [ownView, setOwnView] = useState('time')
   const view = placedView ?? ownView
   const summary = summarizePractice(days)
@@ -7275,7 +7395,7 @@ function PracticeStats({ days, answers, view: placedView, onViewChange }) {
       {insights.length > 0 && !onViewChange ? <PracticeStatsSwitch view={view} onViewChange={setOwnView} /> : null}
       {view === 'answers' && insights.length > 0 ? <AnswerInsights rows={insights} /> : (
         <div className="practice-stats-body">
-          <PracticeCalendar days={days} />
+          <PracticeCalendar days={days} onPickDay={onPickDay} />
           <table className="practice-stats-tools">
             <thead>
               <tr>
@@ -7371,11 +7491,14 @@ function AnswerInsights({ rows }) {
   )
 }
 
-// The stats for whoever's PIN this browser remembers.
+// The stats for whoever's PIN this browser remembers. Luke can click a day to
+// delete sessions from it (the endpoint checks his PIN too).
 function PracticeStatsPage() {
   const person = usePracticePin()
   const [state, setState] = useState({ status: 'loading' })
   const [view, setView] = useState('time')
+  const [pickedDay, setPickedDay] = useState(null)
+  const canDelete = useCanVote()
   const hasAnswers = state.status === 'ready' && answerInsightRows(state.answers).length > 0
 
   useEffect(() => {
@@ -7407,8 +7530,17 @@ function PracticeStatsPage() {
           {person && state.status === 'loading' ? <p className="student-notes-status">Loading…</p> : null}
           {person && state.status === 'unknown' ? <p className="student-notes-status">{"That PIN isn't set up any more."}</p> : null}
           {person && state.status === 'error' ? <p className="student-notes-status">{"Practice couldn't be loaded right now."}</p> : null}
-          {person && state.status === 'ready' ? <PracticeStats days={state.days} answers={state.answers} view={view} onViewChange={setView} /> : null}
+          {person && state.status === 'ready' ? <PracticeStats days={state.days} answers={state.answers} view={view} onViewChange={setView} onPickDay={canDelete ? setPickedDay : undefined} /> : null}
         </div>
+        {canDelete && pickedDay ? (
+          <PracticeDayDialog
+            key={pickedDay}
+            pin={person.pin}
+            day={pickedDay}
+            onDaysChange={(days) => setState((current) => ({ ...current, days }))}
+            onClose={() => setPickedDay(null)}
+          />
+        ) : null}
       </section>
       <FloatingMetronome />
     </div>

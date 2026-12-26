@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs'
-import { handlePracticeLogRequest } from '../lib/practiceLog.mjs'
+import { handlePracticeLogRequest, mayBeOnDay, subtractSession } from '../lib/practiceLog.mjs'
 
 // Per person, a summary blob (`<slug>`: seconds per day per tool) and a
 // marker blob per session (`<slug>/session/<id>`). The summary is updated
@@ -28,6 +28,36 @@ function blobStore() {
         }
       }
       throw new Error('Practice log busy')
+    },
+    async getSessions(slug, day) {
+      const prefix = `${slug}/session/`
+      const { blobs } = await store.list({ prefix })
+      const keys = blobs.map((blob) => blob.key).filter((key) => mayBeOnDay(key.slice(prefix.length), day))
+      const sessions = await Promise.all(keys.map((key) => store.get(key, { type: 'json' })))
+      return sessions.filter((session) => session?.day === day && !session.removed)
+    },
+    // The marker is flagged first, conditionally, so two deletes of the same
+    // session can't both take its time out.
+    async removeSession(slug, id) {
+      const marker = `${slug}/session/${id}`
+      const found = await store.getWithMetadata(marker, { type: 'json' })
+      if (!found) return false
+      if (found.data.removed) return true
+      const claim = await store.setJSON(marker, { ...found.data, removed: true }, { onlyIfMatch: found.etag })
+      if (!claim.modified) return true
+      try {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const current = await store.getWithMetadata(slug, { type: 'json' })
+          if (!current) return true
+          const days = subtractSession(current.data.days ?? {}, found.data)
+          const { modified } = await store.setJSON(slug, { days }, { onlyIfMatch: current.etag })
+          if (modified) return true
+        }
+        throw new Error('Practice log busy')
+      } catch (error) {
+        await store.setJSON(marker, found.data)
+        throw error
+      }
     },
   }
 }
