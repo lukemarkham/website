@@ -909,6 +909,31 @@ h3 {
   color: var(--accent-strong);
 }
 
+.metronome-piano {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 18px;
+  margin-bottom: 18px;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  background: var(--card-surface);
+  text-align: center;
+}
+
+.metronome-piano-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Keeps its height with no keys down, so playing doesn't move the page. */
+.metronome-piano-held {
+  min-height: 26px;
+}
+
 .metronome-control-grid,
 .metronome-subdivision-grid {
   display: grid;

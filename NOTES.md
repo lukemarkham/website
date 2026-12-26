@@ -3,6 +3,21 @@
 A running log of what changed and what's still open, so work can pick up on
 either machine. Newest first.
 
+## 2026-12-26 — MIDI keyboard on the Metronome
+
+- The Metronome page has a Piano card: connect a MIDI keyboard and play over
+  the click on the sampled piano, with sustain pedal and the held notes shown.
+  Sound on/off is remembered (`useSetting('metronome', 'pianoSoundOn')`), for
+  keyboards that make their own sound. Once the keyboard is played, a timed
+  session's end has Keys picked already.
+- The piano code moved out of Chord Progressions into `src/lib/livePiano.js`,
+  used by both.
+- Checked in headless Chrome with a simulated keyboard; not yet with a real
+  one, and the piano's level against the click hasn't been judged by ear.
+- Pushed at Luke's go-ahead, with three reviews from Patrick M. that
+  `reviews:sync` added, and the earlier edits to `src/lib/independence.js`
+  (exercises no longer carry the unused `idea` text and `newTempoRatio`).
+
 ## 2026-12-09 — Pop progressions, add9s, one-key Chord Progressions
 
 - Ear Trainer: 19 pop progressions (`style: 'pop'` in

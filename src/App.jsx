@@ -57,6 +57,7 @@ import {
   limbName,
 } from './lib/independence'
 import { MIN_NOTES, PROGRESSIONS as KEYBOARD_PROGRESSIONS, PROGRESSION_TYPES, matchesChord, randomQuestion } from './lib/chordProgressions'
+import { createLivePiano } from './lib/livePiano'
 import { createPianoSampler } from './lib/pianoSampler'
 import {
   BASS_INSTRUMENTS,
@@ -1802,6 +1803,102 @@ function PracticeTimer({ tool, onComplete, busy = false, defaultMinutes = DEFAUL
   )
 }
 
+// A MIDI keyboard played along with the click, on the sampled piano. The notes
+// under the fingers live here, so playing doesn't redraw the metronome.
+// `onFirstNote` runs once, when the keyboard is first played.
+function MetronomePiano({ onFirstNote }) {
+  const [soundOn, setSoundOn] = useSetting('metronome', 'pianoSoundOn', true)
+  const [midi, setMidi] = useState({ status: MIDI_SUPPORTED ? 'idle' : 'unsupported', devices: [], error: null })
+  const [held, setHeld] = useState([])
+  const liveRef = useRef({ soundOn, onFirstNote, hasPlayed: false })
+  const midiRef = useRef(null)
+  const pianoRef = useRef(null)
+  const isMountedRef = useRef(false)
+
+  useEffect(() => {
+    liveRef.current.soundOn = soundOn
+    liveRef.current.onFirstNote = onFirstNote
+  })
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+      midiRef.current?.close()
+      pianoRef.current?.close()
+      pianoRef.current = null
+    }
+  }, [])
+
+  async function connectKeyboard() {
+    setMidi({ status: 'connecting', devices: [], error: null })
+    try {
+      pianoRef.current ??= createLivePiano({ isSoundOn: () => liveRef.current.soundOn })
+      const piano = pianoRef.current
+      await piano.start()
+      const connection = await connectMidi({
+        onNote: (event) => {
+          piano.note(event)
+          const live = liveRef.current
+          if (event.on && !live.hasPlayed) {
+            live.hasPlayed = true
+            live.onFirstNote()
+          }
+        },
+        onChord: ({ held: heldNow }) => setHeld(heldNow),
+        onSustain: piano.sustain,
+        onDevices: (devices) => setMidi((previous) => ({ ...previous, devices })),
+        onError: (error) => setMidi((previous) => ({ ...previous, error: String(error?.message ?? error) })),
+      })
+      // The page was left while the browser was still asking.
+      if (!isMountedRef.current) {
+        connection.close()
+        return
+      }
+      midiRef.current = connection
+      setMidi({ status: 'ready', devices: connection.devices, error: null })
+    } catch (error) {
+      setMidi({ status: 'denied', devices: [], error: String(error?.message ?? error) })
+    }
+  }
+
+  return (
+    <div className="metronome-piano surface-card">
+      <span className="control-label">Piano</span>
+      <div className="metronome-piano-row">
+        {midi.status === 'unsupported' ? (
+          <span className="ear-midi-note">This browser can't read MIDI. Try Chrome or Edge.</span>
+        ) : midi.status === 'ready' ? (
+          <>
+            <span className="ear-midi-badge">{midi.devices.length > 0 ? midi.devices.join(', ') : 'Waiting for a keyboard'}</span>
+            <button
+              type="button"
+              className={`ear-level-chip${soundOn ? ' is-active' : ''}`}
+              aria-pressed={soundOn}
+              title="Turn off if your keyboard makes its own sound"
+              onClick={() => setSoundOn(!soundOn)}
+            >
+              {soundOn ? 'Sound on' : 'Sound off'}
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="ear-midi-connect" type="button" onClick={connectKeyboard} disabled={midi.status === 'connecting'}>
+              {midi.status === 'connecting' ? 'Asking…' : 'Connect MIDI keyboard'}
+            </button>
+            {midi.status === 'denied' ? <span className="ear-midi-note">No keyboard: {midi.error}</span> : null}
+          </>
+        )}
+      </div>
+      {midi.status === 'ready' ? (
+        <div className="metronome-piano-held">
+          {held.length > 0 ? <span className="ear-midi-held">{held.map((note) => midiNoteLabel(note, 'flat')).join(' ')}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function MetronomePage() {
   const [tempo, setTempo] = useSetting('metronome', 'tempo', 120)
   const [tempoDraft, setTempoDraft] = useState(() => String(tempo))
@@ -2156,6 +2253,10 @@ function MetronomePage() {
           })}
         </div>
 
+        {/* Once the keyboard is played, the end of a timed session offers Keys
+            first; it can still be changed there. */}
+        <MetronomePiano onFirstNote={() => setCategory('metronome-keys')} />
+
         <div className="metronome-control-grid">
           <div className="control-card">
             <label className="control-label" htmlFor="metronome-beats">Beats Per Measure</label>
@@ -2276,6 +2377,11 @@ function MetronomePage() {
             </div>
           ))}
         </div>
+
+        <p className="twofive-credit">
+          Piano: Salamander Grand Piano by Alexander Holm, used under{' '}
+          <a className="text-link" href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a>.
+        </p>
       </section>
       <SessionCompleteDialog
         open={isCompleteOpen}
@@ -6135,11 +6241,7 @@ function ChordProgressionsPage() {
     }
   })
   const midiRef = useRef(null)
-  const engineRef = useRef(null)
-  const liveVoicesRef = useRef(new Map())
   const pianoRef = useRef(null)
-  // Keys let go of while the pedal is down keep sounding until it comes up.
-  const pedalRef = useRef({ down: false, sustained: new Set() })
   const nextTimeoutRef = useRef(null)
   // What this person misses (progressions, keys, single chords) comes up
   // more, what they play quickly less.
@@ -6166,7 +6268,7 @@ function ChordProgressionsPage() {
     return () => {
       window.clearTimeout(nextTimeoutRef.current)
       midiRef.current?.close()
-      engineRef.current?.close()
+      pianoRef.current?.close()
     }
   }, [])
 
@@ -6226,8 +6328,8 @@ function ChordProgressionsPage() {
         totalSeconds: current.totalSeconds + (seconds ?? 0),
       }
     })
-    const engine = engineRef.current
-    if (engine && engine.ctx.state === 'running') playFillChangeChime(engine.ctx, engine.ctx.currentTime)
+    const ctx = pianoRef.current?.runningContext
+    if (ctx) playFillChangeChime(ctx, ctx.currentTime)
     nextTimeoutRef.current = window.setTimeout(() => ask(), TWO_FIVE_NEXT_DELAY_MS)
   }
 
@@ -6237,39 +6339,6 @@ function ChordProgressionsPage() {
     if (midi.status === 'ready' && question && step < question.chords.length) recordQuestion(false)
     setStats((current) => ({ ...current, streak: 0 }))
     ask()
-  }
-
-  // The sampled piano once it has loaded, the synth piano until then.
-  function soundLiveNote({ note, on, velocity }) {
-    const engine = engineRef.current
-    const voices = liveVoicesRef.current
-    const pedal = pedalRef.current
-    if (!on) {
-      if (pedal.down && voices.has(note)) {
-        pedal.sustained.add(note)
-        return
-      }
-      voices.get(note)?.release()
-      voices.delete(note)
-      return
-    }
-
-    voices.get(note)?.release()
-    voices.delete(note)
-    pedal.sustained.delete(note)
-    if (!liveRef.current.soundOn || !engine || engine.ctx.state !== 'running') return
-    voices.set(note, pianoRef.current?.play(note, velocity) ?? playLiveNote(engine, note, velocity))
-  }
-
-  function sustain(down) {
-    const pedal = pedalRef.current
-    pedal.down = down
-    if (down) return
-    pedal.sustained.forEach((note) => {
-      liveVoicesRef.current.get(note)?.release()
-      liveVoicesRef.current.delete(note)
-    })
-    pedal.sustained.clear()
   }
 
   // Held is what's down right now, so a chord counts the moment the last of
@@ -6313,17 +6382,13 @@ function ChordProgressionsPage() {
     setMidi((previous) => ({ ...previous, status: 'connecting', error: null }))
     try {
       // The connect button is the user gesture the audio clock needs.
-      if (!engineRef.current) engineRef.current = createEngine()
-      await engineRef.current.ensure()
-      if (!pianoRef.current) {
-        const piano = createPianoSampler(engineRef.current.ctx, engineRef.current.monitorBus())
-        pianoRef.current = piano
-        piano.load()
-      }
+      pianoRef.current ??= createLivePiano({ isSoundOn: () => liveRef.current.soundOn })
+      const piano = pianoRef.current
+      await piano.start()
       const connection = await connectMidi({
-        onNote: soundLiveNote,
+        onNote: piano.note,
         onChord: hearChord,
-        onSustain: sustain,
+        onSustain: piano.sustain,
         onDevices: (devices) => setMidi((previous) => ({ ...previous, devices })),
         onError: (error) => setMidi((previous) => ({ ...previous, error: String(error?.message ?? error) })),
       })

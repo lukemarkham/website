@@ -107,6 +107,10 @@ own click: a bar of half notes, then a bar of quarters, then time starts
 (`COUNT_OFF_BEATS` and `countOffCount` in `App.jsx`). No spoken count-ins:
 the words' attacks never sit on the beat.
 
+The metronome page and Chord Progressions play a MIDI keyboard through the
+shared `createLivePiano` (`src/lib/livePiano.js`: sampled piano, sustain
+pedal). Any page using it needs the Salamander credit line (CC BY).
+
 ## Rudiments
 
 `/rudiments` (tool id `rudiments`) draws one of the 40 PAS rudiments at a tempo
