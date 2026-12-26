@@ -149,4 +149,25 @@ export const reviews = [
     source: "Dr Funk",
     stars: 5,
   },
+  {
+    id: 'review-740675',
+    quote:
+      "Luke is an exceptional drummer and elevates the song to a new level every time I work with him!",
+    source: "Patrick M.",
+    stars: 5,
+  },
+  {
+    id: 'review-740676',
+    quote:
+      "Luke absolutely nailed the vibe of the song and brought ideas to sections of the track that I had not considered which were invaluable!",
+    source: "Patrick M.",
+    stars: 5,
+  },
+  {
+    id: 'review-740677',
+    quote:
+      "Luke is an exceptional drummer and his knowledge plus execution of different styles as required is mind blowing!",
+    source: "Patrick M.",
+    stars: 5,
+  },
 ]
